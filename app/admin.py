@@ -1,7 +1,7 @@
 import json
 import os
 import uuid
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 from flask import (
     Blueprint,
@@ -21,14 +21,18 @@ from .datev import export_datev_unternehmen_online, export_entries_csv
 from .decorators import admin_required, chef_required
 from .extensions import db
 from .importers import import_stempeluhr_xlsx
-from .models import Abwesenheit, Abrechnungszeitraum, ImportBatch, Setting, TimeEntry, Urlaubsantrag, User
+from .models import Abwesenheit, Abrechnungszeitraum, ImportBatch, LohnlisteRow, Setting, TimeEntry, Urlaubsantrag, User
 from .report import build_monthly_pdf
 from .utils import (
     PERMISSIONS,
+    auszahl_default_minuten,
+    auszahl_minuten,
     entries_in_period,
+    saldo_minuten,
     fmt_hhmm,
     get_or_create_period,
     ist_minuten,
+    minijob_params,
     parse_time,
     permission_enabled,
     period_bounds,
@@ -37,6 +41,7 @@ from .utils import (
     urlaub_modus,
     urlaubskonto,
     user_perm_override,
+    user_plan_days,
 )
 
 PERM_SHORT = {"timer": "Timer", "manual": "Manuell", "edit": "Zeitpassung"}
@@ -70,7 +75,8 @@ def index():
 def users():
     all_users = User.query.order_by(User.name).all()
     perm_summary = {u.id: _perm_summary(u) for u in all_users}
-    return render_template("admin/users.html", users=all_users, perm_summary=perm_summary)
+    plan_labels = {u.id: ", ".join(PLAN_NAMES[d] for d in sorted(user_plan_days(u))) for u in all_users}
+    return render_template("admin/users.html", users=all_users, perm_summary=perm_summary, plan_labels=plan_labels)
 
 
 def _fill_user_from_form(user):
@@ -100,6 +106,9 @@ def _fill_user_from_form(user):
             user.soll_stunden_monat = None
     else:
         user.soll_stunden_monat = None
+    # Arbeitsplan: Wochentage als Checkboxen (0=Mo .. 6=So); leer = Mo-Fr (Default)
+    plan = sorted({int(x) for x in request.form.getlist("plan") if x.strip().isdigit()})
+    user.arbeitsplan = ",".join(str(d) for d in plan) if plan else "0,1,2,3,4"
     user.aktiv = request.form.get("aktiv") == "1"
     # Berechtigungs-Overrides pro Mitarbeiter ("" = globale Einstellung aus den Settings)
     overrides = {}
@@ -175,6 +184,133 @@ def user_toggle(user_id):
 
 
 # ---------- Abrechnungszeiträume ----------
+
+# ---------- Admin-Dashboard: Übersicht aller Mitarbeiter ----------
+
+@bp.route("/dashboard")
+@login_required
+@chef_required
+def dashboard():
+    now = datetime.now()
+    jahr = request.args.get("jahr", type=int) or now.year
+    monat = request.args.get("monat", type=int) or now.month
+    period = period_for(jahr, monat) or get_or_create_period(datetime(jahr, monat, 1))
+    rows = []
+    for u in User.query.filter_by(aktiv=True).order_by(User.name).all():
+        ist = ist_minuten(u.id, period)
+        soll = soll_minuten(u, period)
+        ausz = auszahl_minuten(u, period)
+        rows.append(
+            dict(
+                user=u,
+                ist=ist,
+                soll=soll,
+                ausz=ausz,
+                saldo=ist - max(soll, ausz),
+                rest=urlaubskonto(u, now.year)["rest"],
+                offene=Urlaubsantrag.query.filter_by(user_id=u.id, status="beantragt").count(),
+            )
+        )
+    return render_template(
+        "admin/dashboard.html", period=period, jahr=jahr, monat=monat, rows=rows, fmt_hhmm=fmt_hhmm
+    )
+
+
+# ---------- Lohnliste (monatlich, DATEV-Upload) ----------
+
+def _get_or_create_lohnliste_row(period, user):
+    row = LohnlisteRow.query.filter_by(period_id=period.id, user_id=user.id).first()
+    if row is None:
+        row = LohnlisteRow(period_id=period.id, user_id=user.id, auszahl_stunden=0.0)
+        db.session.add(row)
+    return row
+
+
+@bp.route("/lohnliste", methods=["GET", "POST"])
+@login_required
+@chef_required
+def lohnliste():
+    now = datetime.now()
+    jahr = request.args.get("jahr", type=int) or now.year
+    monat = request.args.get("monat", type=int) or now.month
+    period = period_for(jahr, monat) or get_or_create_period(datetime(jahr, monat, 1))
+    locked = period.status in ("gesperrt", "abgerechnet")
+    users = User.query.filter_by(aktiv=True).order_by(User.name).all()
+    if request.method == "POST":
+        if locked:
+            flash("Zeitraum gesperrt/abgerechnet — Lohnliste nicht änderbar.", "danger")
+            return redirect(url_for("admin.lohnliste", jahr=jahr, monat=monat))
+        action = request.form.get("action", "save")
+        for u in users:
+            row = _get_or_create_lohnliste_row(period, u)
+            if action == "defaults":
+                row.auszahl_stunden = round(auszahl_default_minuten(u, period, ist_minuten(u.id, period)) / 60.0, 2)
+            else:
+                raw = (request.form.get(f"auszahl_{u.id}") or "").strip()
+                if raw:
+                    try:
+                        row.auszahl_stunden = float(raw.replace(",", "."))
+                    except ValueError:
+                        flash(f"Ungültige Stundenzahl bei {u.name}.", "danger")
+                        db.session.rollback()
+                        return redirect(url_for("admin.lohnliste", jahr=jahr, monat=monat))
+                row.bemerkung = (request.form.get(f"bem_{u.id}") or "").strip() or None
+        db.session.commit()
+        flash("Defaults berechnet und gespeichert." if action == "defaults" else "Lohnliste gespeichert.", "success")
+        return redirect(url_for("admin.lohnliste", jahr=jahr, monat=monat))
+    rows = []
+    for u in users:
+        ist = ist_minuten(u.id, period)
+        soll = soll_minuten(u, period)
+        ausz = auszahl_minuten(u, period)
+        rows.append(
+            dict(
+                user=u,
+                ist=ist,
+                soll=soll,
+                ausz=ausz,
+                default=auszahl_default_minuten(u, period, ist),
+                row=LohnlisteRow.query.filter_by(period_id=period.id, user_id=u.id).first(),
+                saldo=ist - max(soll, ausz),
+                minijob=not u.hat_soll,
+            )
+        )
+    satz, grenze = minijob_params()
+    return render_template(
+        "admin/lohnliste.html", period=period, jahr=jahr, monat=monat, rows=rows,
+        locked=locked, fmt_hhmm=fmt_hhmm, satz=satz, grenze=grenze,
+    )
+
+
+@bp.route("/lohnliste/export")
+@login_required
+@chef_required
+def lohnliste_export():
+    """Lohnliste als CSV (Semikolon) für den monatlichen Upload bei DATEV Unternehmen online."""
+    import csv
+    import io
+
+    now = datetime.now()
+    jahr = request.args.get("jahr", type=int) or now.year
+    monat = request.args.get("monat", type=int) or now.month
+    period = period_for(jahr, monat)
+    if period is None:
+        flash("Zeitraum existiert nicht.", "danger")
+        return redirect(url_for("admin.lohnliste"))
+    out = io.StringIO()
+    w = csv.writer(out, delimiter=";")
+    w.writerow(["Personalnummer", "Name", "Jahr", "Monat", "Auszahlungsstunden", "Bemerkung"])
+    for row in (
+        LohnlisteRow.query.filter_by(period_id=period.id)
+        .join(User, LohnlisteRow.user_id == User.id)
+        .order_by(User.name)
+        .all()
+    ):
+        w.writerow([row.user.personalnummer or "", row.user.name, jahr, monat, f"{row.auszahl_stunden:.2f}".replace(".", ","), row.bemerkung or ""])
+    resp = Response(out.getvalue(), mimetype="text/csv; charset=utf-8")
+    resp.headers["Content-Disposition"] = f'attachment; filename="lohnliste_{jahr}-{monat:02d}.csv"'
+    return resp
+
 
 @bp.route("/periods")
 @login_required
@@ -393,7 +529,8 @@ def mitarbeiter_detail(user_id):
         absenzen=absenzen,
         ist=ist,
         soll=soll,
-        saldo=ist - soll,
+        ausz=auszahl_minuten(user, period),
+        saldo=saldo_minuten(user, period),
         konto=konto,
         antraege=antraege,
         urlaub_modus=urlaub_modus(user),
@@ -555,6 +692,131 @@ def absenzen():
     )
 
 
+ABSENZ_TYPEN = ["Urlaub", "Krank", "Sonstiges"]
+PLAN_NAMES = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"]
+
+
+def _period_locked(d: date) -> bool:
+    p = period_for(d.year, d.month)
+    return bool(p and p.status in ("gesperrt", "abgerechnet"))
+
+
+@bp.route("/absenzen/new", methods=["GET", "POST"])
+@login_required
+@chef_required
+def absenz_new():
+    """Abwesenheit(en) manuell anlegen — Von/Bis wird auf die Arbeitsplan-Tage des Mitarbeiters aufgeteilt."""
+    users = User.query.filter_by(aktiv=True).order_by(User.name).all()
+    if request.method == "POST":
+        try:
+            user_id = int(request.form.get("user_id", 0))
+            von = datetime.strptime(request.form.get("von", ""), "%Y-%m-%d").date()
+            bis = datetime.strptime(request.form.get("bis", ""), "%Y-%m-%d").date()
+        except ValueError:
+            flash("Ungültige Eingabe (Mitarbeiter/Datum).", "danger")
+            return redirect(url_for("admin.absenz_new"))
+        user = db.session.get(User, user_id)
+        if user is None:
+            flash("Mitarbeiter nicht gefunden.", "danger")
+            return redirect(url_for("admin.absenz_new"))
+        if bis < von:
+            flash("Bis-Datum liegt vor Von-Datum.", "danger")
+            return redirect(url_for("admin.absenz_new"))
+        typ = (request.form.get("typ") or "Sonstiges").strip() or "Sonstiges"
+        if typ not in ABSENZ_TYPEN:
+            typ = "Sonstiges"
+        bemerkung = (request.form.get("bemerkung") or "").strip() or None
+        plan = user_plan_days(user)
+        created = skipped_locked = skipped_dup = 0
+        d = von
+        while d <= bis:
+            if d.weekday() in plan:  # nur Arbeitsplan-Tage zählen als Abwesenheitstag
+                if _period_locked(d):
+                    skipped_locked += 1
+                elif Abwesenheit.query.filter_by(user_id=user.id, datum=d).first():
+                    skipped_dup += 1
+                else:
+                    db.session.add(
+                        Abwesenheit(user_id=user.id, datum=d, typ=typ, quelle="manuell", bemerkung=bemerkung)
+                    )
+                    created += 1
+            d += timedelta(days=1)
+        db.session.commit()
+        msg = f"Abwesenheit '{typ}' für {user.name} angelegt: {created} Tag(e)."
+        if skipped_dup:
+            msg += f" {skipped_dup} bereits vorhanden (übersprungen)."
+        if skipped_locked:
+            msg += f" {skipped_locked} in gesperrten Zeiträumen (übersprungen)."
+        flash(msg, "success" if created else "warning")
+        return redirect(url_for("admin.absenzen", user_id=user.id, jahr=von.year, monat=von.month))
+    preselect = request.args.get("user_id", type=int)
+    return render_template(
+        "admin/absenz_form.html", users=users, absenz=None, typen=ABSENZ_TYPEN,
+        preselect=preselect, today=date.today().isoformat(),
+    )
+
+
+@bp.route("/absenzen/<int:aid>/edit", methods=["GET", "POST"])
+@login_required
+@chef_required
+def absenz_edit(aid):
+    a = db.session.get(Abwesenheit, aid)
+    if a is None:
+        abort(404)
+    if request.method == "POST":
+        if _period_locked(a.datum):
+            flash("Zeitraum gesperrt/abgerechnet — Änderung nicht möglich.", "danger")
+            return redirect(url_for("admin.absenzen", jahr=a.datum.year, monat=a.datum.month))
+        try:
+            new_datum = datetime.strptime(request.form.get("datum", ""), "%Y-%m-%d").date()
+        except ValueError:
+            flash("Ungültiges Datum.", "danger")
+            return redirect(url_for("admin.absenz_edit", aid=aid))
+        if _period_locked(new_datum):
+            flash("Zieldatum liegt in gesperrtem/abgerechnetem Zeitraum.", "danger")
+            return redirect(url_for("admin.absenz_edit", aid=aid))
+        typ = (request.form.get("typ") or "Sonstiges").strip() or "Sonstiges"
+        typ = typ if typ in ABSENZ_TYPEN else "Sonstiges"
+        # erst prüfen, dann gesammelt zuweisen (sonst kollidiert der Unique-Constraint beim Autoflush)
+        clash = Abwesenheit.query.filter(
+            Abwesenheit.user_id == a.user_id,
+            Abwesenheit.datum == new_datum,
+            Abwesenheit.quelle == a.quelle,
+            Abwesenheit.typ == typ,
+            Abwesenheit.id != a.id,
+        ).first()
+        if clash:
+            flash("An diesem Tag existiert bereits eine Abwesenheit mit gleichem Typ.", "warning")
+            return redirect(url_for("admin.absenz_edit", aid=aid))
+        a.datum = new_datum
+        a.typ = typ
+        a.bemerkung = (request.form.get("bemerkung") or "").strip() or None
+        db.session.commit()
+        flash("Abwesenheit gespeichert.", "success")
+        return redirect(url_for("admin.absenzen", user_id=a.user_id, jahr=a.datum.year, monat=a.datum.month))
+    return render_template(
+        "admin/absenz_form.html", users=[a.user], absenz=a, typen=ABSENZ_TYPEN, preselect=a.user_id, today=None
+    )
+
+
+@bp.route("/absenzen/<int:aid>/delete", methods=["POST"])
+@login_required
+@chef_required
+def absenz_delete(aid):
+    a = db.session.get(Abwesenheit, aid)
+    if a is None:
+        abort(404)
+    if _period_locked(a.datum):
+        flash("Zeitraum gesperrt/abgerechnet — Löschung nicht möglich.", "danger")
+    else:
+        jahr, monat, user_id = a.datum.year, a.datum.month, a.user_id
+        db.session.delete(a)
+        db.session.commit()
+        flash("Abwesenheit gelöscht.", "success")
+        return redirect(url_for("admin.absenzen", user_id=user_id, jahr=jahr, monat=monat))
+    return redirect(url_for("admin.absenzen", jahr=a.datum.year, monat=a.datum.month))
+
+
 # ---------- PDF-Monatsbericht (beliebiger Mitarbeiter) ----------
 
 @bp.route("/report")
@@ -584,7 +846,7 @@ def report():
     ist = ist_minuten(user.id, period)
     soll = soll_minuten(user, period)
     konto = urlaubskonto(user, jahr)
-    pdf = build_monthly_pdf(user, period, entries, absenzen, ist, soll, ist - soll, konto)
+    pdf = build_monthly_pdf(user, period, entries, absenzen, ist, soll, saldo_minuten(user, period), konto, auszahl_min=auszahl_minuten(user, period))
     fname = f"monatsbericht_{user.personalnummer or user.id}_{jahr}{monat:02d}.pdf"
     return Response(
         pdf,
@@ -600,6 +862,8 @@ SETTING_KEYS = [
     "datev_lohnart_default",
     "datev_lohnart_urlaub_auszahlung",
     "lohnarten_mapping",
+    "minijob_stundensatz",
+    "minijob_grenze",
     "smtp_host",
     "smtp_port",
     "smtp_user",

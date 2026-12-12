@@ -120,6 +120,31 @@ def workdays_between(von: date, bis: date) -> int:
     return count
 
 
+DEFAULT_PLAN = {0, 1, 2, 3, 4}  # Mo-Fr
+
+
+def user_plan_days(user) -> set:
+    """Wochentage (0=Mo..6=So) laut individuellem Arbeitsplan des Mitarbeiters; leer -> Mo-Fr."""
+    raw = getattr(user, "arbeitsplan", None) or ""
+    try:
+        days = {int(x) for x in raw.split(",") if x.strip() != ""}
+    except ValueError:
+        days = set()
+    return days if days else set(DEFAULT_PLAN)
+
+
+def plan_days_between(user, von: date, bis: date) -> int:
+    """Tage im Bereich [von, bis], die laut Arbeitsplan des Mitarbeiters Arbeitstage sind."""
+    plan = user_plan_days(user)
+    count = 0
+    d = von
+    while d <= bis:
+        if d.weekday() in plan:
+            count += 1
+        d += timedelta(days=1)
+    return count
+
+
 def workdays_in_month(jahr: int, monat: int) -> int:
     last = monthrange(jahr, monat)[1]
     return workdays_between(date(jahr, monat, 1), date(jahr, monat, last))
@@ -182,8 +207,54 @@ def soll_minuten(user, period) -> int:
     return int(round(user.soll_wochenstunden / 5 * workdays_in_month(period.jahr, period.monat) * 60))
 
 
+def auszahl_minuten(user, period) -> int:
+    """Ausgezahlte Stunden (Lohnliste) dieses Zeitraums in Minuten; 0 wenn kein Eintrag."""
+    from .models import LohnlisteRow
+
+    row = LohnlisteRow.query.filter_by(period_id=period.id, user_id=user.id).first()
+    return int(round((row.auszahl_stunden or 0) * 60)) if row else 0
+
+
+def minijob_params():
+    """(Stundensatz EUR, Minijob-Grenze EUR) aus den Settings; Defaults 20 EUR / 556 EUR."""
+    satz, grenze = 20.0, 556.0
+    s = Setting.query.filter_by(key="minijob_stundensatz").first()
+    if s and s.value:
+        try:
+            satz = float(s.value.replace(",", "."))
+        except ValueError:
+            pass
+    s = Setting.query.filter_by(key="minijob_grenze").first()
+    if s and s.value:
+        try:
+            grenze = float(s.value.replace(",", "."))
+        except ValueError:
+            pass
+    return satz, grenze
+
+
+def auszahl_default_minuten(user, period, ist_min) -> int:
+    """Default-Auszahlung (Lohnliste):
+    - Minijobber (kein Soll): 1:20-Regel — Ist-Stunden, gedeckelt auf Minijob-Grenze / Stundensatz.
+      Stunden über der Grenze landen automatisch im Zeitkonto (Saldo = Ist - Ausgezahlt).
+    - andere Mitarbeiter: feste Auszahlung = Soll-Stunden des Monats.
+    """
+    soll = soll_minuten(user, period)
+    if not getattr(user, "hat_soll", True):
+        satz, grenze = minijob_params()
+        cap_h = (grenze / satz) if satz > 0 else 0.0
+        return int(round(min(ist_min / 60.0, cap_h) * 60))
+    return soll
+
+
 def saldo_minuten(user, period) -> int:
-    return ist_minuten(user.id, period) - soll_minuten(user, period)
+    """Zeitkonto-Saldo = Ist - max(Soll, Ausgezahlt).
+
+    Ohne Lohnlisten-Eintrag (Ausgezahlt=0) bleibt es Ist - Soll.
+    Auszahlung über das Soll hinaus (bzw. beim Minijobber generell) mindert den Saldo.
+    """
+    ist = ist_minuten(user.id, period)
+    return ist - max(soll_minuten(user, period), auszahl_minuten(user, period))
 
 
 def urlaub_modus(user):

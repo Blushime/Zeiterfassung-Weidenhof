@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}Lohnliste — {{ period.name }}{% endblock %}
+{% block content %}
+<h1>Lohnliste — {{ period.name }}</h1>
+<p>
+  <a class="btn small" href="{{ url_for('admin.lohnliste', jahr=(period.jahr if period.monat > 1 else period.jahr - 1), monat=(period.monat - 1 if period.monat > 1 else 12)) }}">&larr; Vormonat</a>
+  <a class="btn small" href="{{ url_for('admin.lohnliste', jahr=(period.jahr if period.monat < 12 else period.jahr + 1), monat=(period.monat + 1 if period.monat < 12 else 1)) }}">Nächster Monat &rarr;</a>
+  | <a class="btn primary" href="{{ url_for('admin.lohnliste_export', jahr=jahr, monat=monat) }}">📤 CSV für DATEV-Upload</a>
+  | <a class="btn" href="{{ url_for('admin.dashboard', jahr=jahr, monat=monat) }}">← Dashboard</a>
+</p>
+<p class="muted">
+  Minijobber (kein Soll): Default = Ist-Stunden, gedeckelt auf Minijob-Grenze
+  ({{ '%.2f'|format(grenze) }} € / {{ '%.2f'|format(satz) }} €/h = {{ '%.2f'|format(grenze/satz if satz else 0) }} h) — der Rest geht als Überstunden ins Zeitkonto.
+  Andere Mitarbeiter: Default = Soll-Stunden (feste Auszahlung). Alles händisch änderbar.
+  {% if locked %}<strong>Zeitraum ist {{ period.status }} — schreibgeschützt.</strong>{% endif %}
+</p>
+<form method="post">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <table>
+    <thead><tr><th>Mitarbeiter</th><th>Ist</th><th>Soll</th><th>Ausgezahlt (h)</th><th>Default</th><th>Saldo danach</th><th>Bemerkung</th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+      <tr>
+        <td>{{ r.user.name }}{% if r.minijob %} <span class="badge">Minijob</span>{% endif %}</td>
+        <td>{{ fmt_hhmm(r.ist) }}</td>
+        <td>{{ fmt_hhmm(r.soll) }}</td>
+        <td><input type="number" step="0.25" name="auszahl_{{ r.user.id }}" value="{{ '%.2f'|format(r.row.auszahl_stunden if r.row else (r.default/60)) }}" style="width:90px" {% if locked %}disabled{% endif %}></td>
+        <td class="muted">{{ '%.2f'|format(r.default/60) }} h</td>
+        <td class="{{ 'neg' if r.saldo < 0 else 'pos' }}">{{ fmt_hhmm(r.saldo) }}</td>
+        <td><input type="text" name="bem_{{ r.user.id }}" value="{{ r.row.bemerkung if r.row and r.row.bemerkung else '' }}" {% if locked %}disabled{% endif %}></td>
+      </tr>
+    {% else %}
+      <tr><td colspan="7" class="muted">Keine aktiven Mitarbeiter.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% if not locked %}
+  <button type="submit" name="action" value="defaults" class="btn">⚙️ Defaults berechnen</button>
+  <button type="submit" name="action" value="save" class="btn primary">💾 Speichern</button>
+  {% endif %}
+</form>
+{% endblock %}

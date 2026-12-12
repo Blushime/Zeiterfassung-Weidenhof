@@ -9,6 +9,7 @@ from .mailer import notify_urlaub_antrag
 from .models import Abwesenheit, TimeEntry, Urlaubsantrag
 from .report import build_monthly_pdf
 from .utils import (
+    auszahl_minuten,
     entries_in_period,
     fmt_hhmm,
     get_or_create_period,
@@ -17,10 +18,10 @@ from .utils import (
     permission_enabled,
     period_bounds,
     period_for,
+    plan_days_between,
     saldo_minuten,
     soll_minuten,
     urlaubskonto,
-    workdays_between,
 )
 
 bp = Blueprint("main", __name__)
@@ -62,6 +63,7 @@ def dashboard():
         entries=entries,
         ist=ist_minuten(current_user.id, period),
         soll=soll_minuten(current_user, period),
+        ausz=auszahl_minuten(current_user, period),
         saldo=saldo_minuten(current_user, period),
         konto=konto,
         antraege=antraege,
@@ -247,7 +249,7 @@ def urlaub():
         if bis < von:
             flash("Bis-Datum liegt vor Von-Datum.", "danger")
             return redirect(url_for("main.urlaub"))
-        tage = workdays_between(von, bis)
+        tage = plan_days_between(current_user, von, bis)  # zählt nur Tage laut individuellem Arbeitsplan
         antrag = Urlaubsantrag(
             user_id=current_user.id, von=von, bis=bis, tage=tage, bemerkung=bemerkung, status="beantragt"
         )
@@ -278,7 +280,7 @@ def report():
     ist = ist_minuten(current_user.id, period)
     soll = soll_minuten(current_user, period)
     konto = urlaubskonto(current_user, jahr)
-    pdf = build_monthly_pdf(current_user, period, entries, absenzen, ist, soll, ist - soll, konto)
+    pdf = build_monthly_pdf(current_user, period, entries, absenzen, ist, soll, saldo_minuten(current_user, period), konto, auszahl_min=auszahl_minuten(current_user, period))
     fname = f"monatsbericht_{current_user.personalnummer or current_user.id}_{jahr}{monat:02d}.pdf"
     return Response(
         pdf,

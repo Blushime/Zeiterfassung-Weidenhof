@@ -25,6 +25,8 @@ class User(UserMixin, db.Model):
     soll_wochenstunden = db.Column(db.Float, nullable=False, default=40.0)  # nur Legacy-Fallback
     soll_stunden_monat = db.Column(db.Float, nullable=True)  # individueller Monats-Soll dieses Mitarbeiters (None = vom Zeitraum)
     hat_soll = db.Column(db.Boolean, nullable=False, default=True, server_default=db.text("1"))  # False = z. B. Minijobber: kein Soll
+    # Arbeitsplan: kommaseparierte Wochentage (0=Mo .. 6=So), z. B. "0,1,2,3,4"; leer = Mo-Fr
+    arbeitsplan = db.Column(db.Text, nullable=False, default="0,1,2,3,4", server_default="0,1,2,3,4")
     aktiv = db.Column(db.Boolean, nullable=False, default=True)
     # JSON-Overrides für Berechtigungen, z. B. {"timer": "0", "manual": "1"} — leer = globale Einstellung
     perm_overrides = db.Column(db.Text, nullable=True)
@@ -173,6 +175,22 @@ class Abwesenheit(db.Model):
 
     def __repr__(self):
         return f"<Abwesenheit {self.user_id} {self.datum} {self.typ}>"
+
+
+class LohnlisteRow(db.Model):
+    """Pro Abrechnungszeitraum + Mitarbeiter: ausgezahlte Stunden (Lohnliste, DATEV-Upload)."""
+    __tablename__ = "lohnliste"
+    __table_args__ = (db.UniqueConstraint("period_id", "user_id", name="uq_lohnliste_period_user"),)
+
+    id = db.Column(db.Integer, primary_key=True)
+    period_id = db.Column(db.Integer, db.ForeignKey("abrechnungszeitraeume.id"), nullable=False, index=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False, index=True)
+    auszahl_stunden = db.Column(db.Float, nullable=False, default=0.0, server_default=db.text("0"))
+    bemerkung = db.Column(db.String(255), nullable=True)
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+    period = db.relationship("Abrechnungszeitraum")
+    user = db.relationship("User")
 
 
 class Setting(db.Model):
