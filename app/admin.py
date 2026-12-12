@@ -21,14 +21,18 @@ from .datev import export_datev_unternehmen_online, export_entries_csv
 from .decorators import admin_required, chef_required
 from .extensions import db
 from .importers import import_stempeluhr_xlsx
-from .models import Abwesenheit, Abrechnungszeitraum, ImportBatch, Setting, TimeEntry, Urlaubsantrag, User
+from .models import Abwesenheit, Abrechnungszeitraum, ImportBatch, LohnlisteRow, Setting, TimeEntry, Urlaubsantrag, User
 from .report import build_monthly_pdf
 from .utils import (
     PERMISSIONS,
+    auszahl_default_minuten,
+    auszahl_minuten,
     entries_in_period,
+    saldo_minuten,
     fmt_hhmm,
     get_or_create_period,
     ist_minuten,
+    minijob_params,
     parse_time,
     permission_enabled,
     period_bounds,
@@ -180,6 +184,133 @@ def user_toggle(user_id):
 
 
 # ---------- Abrechnungszeiträume ----------
+
+# ---------- Admin-Dashboard: Übersicht aller Mitarbeiter ----------
+
+@bp.route("/dashboard")
+@login_required
+@chef_required
+def dashboard():
+    now = datetime.now()
+    jahr = request.args.get("jahr", type=int) or now.year
+    monat = request.args.get("monat", type=int) or now.month
+    period = period_for(jahr, monat) or get_or_create_period(datetime(jahr, monat, 1))
+    rows = []
+    for u in User.query.filter_by(aktiv=True).order_by(User.name).all():
+        ist = ist_minuten(u.id, period)
+        soll = soll_minuten(u, period)
+        ausz = auszahl_minuten(u, period)
+        rows.append(
+            dict(
+                user=u,
+                ist=ist,
+                soll=soll,
+                ausz=ausz,
+                saldo=ist - max(soll, ausz),
+                rest=urlaubskonto(u, now.year)["rest"],
+                offene=Urlaubsantrag.query.filter_by(user_id=u.id, status="beantragt").count(),
+            )
+        )
+    return render_template(
+        "admin/dashboard.html", period=period, jahr=jahr, monat=monat, rows=rows, fmt_hhmm=fmt_hhmm
+    )
+
+
+# ---------- Lohnliste (monatlich, DATEV-Upload) ----------
+
+def _get_or_create_lohnliste_row(period, user):
+    row = LohnlisteRow.query.filter_by(period_id=period.id, user_id=user.id).first()
+    if row is None:
+        row = LohnlisteRow(period_id=period.id, user_id=user.id, auszahl_stunden=0.0)
+        db.session.add(row)
+    return row
+
+
+@bp.route("/lohnliste", methods=["GET", "POST"])
+@login_required
+@chef_required
+def lohnliste():
+    now = datetime.now()
+    jahr = request.args.get("jahr", type=int) or now.year
+    monat = request.args.get("monat", type=int) or now.month
+    period = period_for(jahr, monat) or get_or_create_period(datetime(jahr, monat, 1))
+    locked = period.status in ("gesperrt", "abgerechnet")
+    users = User.query.filter_by(aktiv=True).order_by(User.name).all()
+    if request.method == "POST":
+        if locked:
+            flash("Zeitraum gesperrt/abgerechnet — Lohnliste nicht änderbar.", "danger")
+            return redirect(url_for("admin.lohnliste", jahr=jahr, monat=monat))
+        action = request.form.get("action", "save")
+        for u in users:
+            row = _get_or_create_lohnliste_row(period, u)
+            if action == "defaults":
+                row.auszahl_stunden = round(auszahl_default_minuten(u, period, ist_minuten(u.id, period)) / 60.0, 2)
+            else:
+                raw = (request.form.get(f"auszahl_{u.id}") or "").strip()
+                if raw:
+                    try:
+                        row.auszahl_stunden = float(raw.replace(",", "."))
+                    except ValueError:
+                        flash(f"Ungültige Stundenzahl bei {u.name}.", "danger")
+                        db.session.rollback()
+                        return redirect(url_for("admin.lohnliste", jahr=jahr, monat=monat))
+                row.bemerkung = (request.form.get(f"bem_{u.id}") or "").strip() or None
+        db.session.commit()
+        flash("Defaults berechnet und gespeichert." if action == "defaults" else "Lohnliste gespeichert.", "success")
+        return redirect(url_for("admin.lohnliste", jahr=jahr, monat=monat))
+    rows = []
+    for u in users:
+        ist = ist_minuten(u.id, period)
+        soll = soll_minuten(u, period)
+        ausz = auszahl_minuten(u, period)
+        rows.append(
+            dict(
+                user=u,
+                ist=ist,
+                soll=soll,
+                ausz=ausz,
+                default=auszahl_default_minuten(u, period, ist),
+                row=LohnlisteRow.query.filter_by(period_id=period.id, user_id=u.id).first(),
+                saldo=ist - max(soll, ausz),
+                minijob=not u.hat_soll,
+            )
+        )
+    satz, grenze = minijob_params()
+    return render_template(
+        "admin/lohnliste.html", period=period, jahr=jahr, monat=monat, rows=rows,
+        locked=locked, fmt_hhmm=fmt_hhmm, satz=satz, grenze=grenze,
+    )
+
+
+@bp.route("/lohnliste/export")
+@login_required
+@chef_required
+def lohnliste_export():
+    """Lohnliste als CSV (Semikolon) für den monatlichen Upload bei DATEV Unternehmen online."""
+    import csv
+    import io
+
+    now = datetime.now()
+    jahr = request.args.get("jahr", type=int) or now.year
+    monat = request.args.get("monat", type=int) or now.month
+    period = period_for(jahr, monat)
+    if period is None:
+        flash("Zeitraum existiert nicht.", "danger")
+        return redirect(url_for("admin.lohnliste"))
+    out = io.StringIO()
+    w = csv.writer(out, delimiter=";")
+    w.writerow(["Personalnummer", "Name", "Jahr", "Monat", "Auszahlungsstunden", "Bemerkung"])
+    for row in (
+        LohnlisteRow.query.filter_by(period_id=period.id)
+        .join(User, LohnlisteRow.user_id == User.id)
+        .order_by(User.name)
+        .all()
+    ):
+        w.writerow([row.user.personalnummer or "", row.user.name, jahr, monat, f"{row.auszahl_stunden:.2f}".replace(".", ","), row.bemerkung or ""])
+    resp = Response(out.getvalue(), mimetype="text/csv; charset=utf-8")
+    resp.headers["Content-Disposition"] = f'attachment; filename="lohnliste_{jahr}-{monat:02d}.csv"'
+    return resp
+
 
 @bp.route("/periods")
 @login_required
@@ -398,7 +529,8 @@ def mitarbeiter_detail(user_id):
         absenzen=absenzen,
         ist=ist,
         soll=soll,
-        saldo=ist - soll,
+        ausz=auszahl_minuten(user, period),
+        saldo=saldo_minuten(user, period),
         konto=konto,
         antraege=antraege,
         urlaub_modus=urlaub_modus(user),
@@ -714,7 +846,7 @@ def report():
     ist = ist_minuten(user.id, period)
     soll = soll_minuten(user, period)
     konto = urlaubskonto(user, jahr)
-    pdf = build_monthly_pdf(user, period, entries, absenzen, ist, soll, ist - soll, konto)
+    pdf = build_monthly_pdf(user, period, entries, absenzen, ist, soll, saldo_minuten(user, period), konto, auszahl_min=auszahl_minuten(user, period))
     fname = f"monatsbericht_{user.personalnummer or user.id}_{jahr}{monat:02d}.pdf"
     return Response(
         pdf,
@@ -730,6 +862,8 @@ SETTING_KEYS = [
     "datev_lohnart_default",
     "datev_lohnart_urlaub_auszahlung",
     "lohnarten_mapping",
+    "minijob_stundensatz",
+    "minijob_grenze",
     "smtp_host",
     "smtp_port",
     "smtp_user",

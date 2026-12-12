@@ -9,7 +9,7 @@ def _latin1(s):
     return str(s).encode("latin-1", "replace").decode("latin-1")
 
 
-def build_monthly_pdf(user, period, entries, absenzen, ist, soll, saldo, urlaubskonto) -> bytes:
+def build_monthly_pdf(user, period, entries, absenzen, ist, soll, saldo, urlaubskonto, auszahl_min=None) -> bytes:
     pdf = FPDF()
     pdf.set_auto_page_break(auto=True, margin=18)
     pdf.add_page()
@@ -51,6 +51,8 @@ def build_monthly_pdf(user, period, entries, absenzen, ist, soll, saldo, urlaubs
     pdf.cell(0, 8, "Zeitkonto", new_x="LMARGIN", new_y="NEXT")
     pdf.set_font("helvetica", "", 11)
     pdf.cell(0, 7, _latin1(f"Ist: {fmt_hhmm(ist)} h   |   Soll: {fmt_hhmm(soll)} h   |   Saldo/Gleitzeit: {fmt_hhmm(saldo)} h"), new_x="LMARGIN", new_y="NEXT")
+    if auszahl_min is not None:
+        pdf.cell(0, 7, _latin1(f"Ausgezahlt (Lohnliste): {fmt_hhmm(auszahl_min)} h"), new_x="LMARGIN", new_y="NEXT")
     pdf.ln(3)
 
     # Abwesenheiten

@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Admin-Dashboard — {{ period.name }}{% endblock %}
+{% block content %}
+<h1>Admin-Dashboard — {{ period.name }}</h1>
+<p>
+  <a class="btn small" href="{{ url_for('admin.dashboard', jahr=(period.jahr if period.monat > 1 else period.jahr - 1), monat=(period.monat - 1 if period.monat > 1 else 12)) }}">&larr; Vormonat</a>
+  <a class="btn small" href="{{ url_for('admin.dashboard', jahr=(period.jahr if period.monat < 12 else period.jahr + 1), monat=(period.monat + 1 if period.monat < 12 else 1)) }}">Nächster Monat &rarr;</a>
+  | <a class="btn primary" href="{{ url_for('admin.lohnliste', jahr=jahr, monat=monat) }}">💰 Lohnliste {{ period.name }}</a>
+  | <a class="btn primary" href="{{ url_for('admin.export') }}">📤 DATEV-Export</a>
+  | <a class="btn" href="{{ url_for('admin.import_upload') }}">📥 Stempeluhr-Import</a>
+</p>
+<table>
+  <thead><tr><th>Mitarbeiter</th><th>Abteilung</th><th>Ist</th><th>Soll</th><th>Ausgezahlt</th><th>Saldo</th><th>Resturlaub</th><th>Offene Anträge</th><th></th></tr></thead>
+  <tbody>
+  {% for r in rows %}
+    <tr>
+      <td>{{ r.user.name }}</td>
+      <td>{{ r.user.department or '—' }}</td>
+      <td>{{ fmt_hhmm(r.ist) }}</td>
+      <td>{{ fmt_hhmm(r.soll) }}</td>
+      <td>{{ fmt_hhmm(r.ausz) }}</td>
+      <td class="{{ 'neg' if r.saldo < 0 else 'pos' }}">{{ fmt_hhmm(r.saldo) }}</td>
+      <td>{{ r.rest }}</td>
+      <td>{% if r.offene %}<span class="badge beantragt">{{ r.offene }}</span>{% else %}—{% endif %}</td>
+      <td>
+        <a class="btn small" href="{{ url_for('admin.mitarbeiter_detail', user_id=r.user.id, jahr=jahr, monat=monat) }}">Stände</a>
+        <a class="btn small" href="{{ url_for('admin.report', user_id=r.user.id, jahr=jahr, monat=monat) }}">📄 PDF</a>
+      </td>
+    </tr>
+  {% else %}
+    <tr><td colspan="9" class="muted">Keine aktiven Mitarbeiter.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

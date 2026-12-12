@@ -25,6 +25,11 @@ Team-Zeiterfassung (Web-App) mit **Urlaubsverwaltung**, **Stempeluhr-Excel-Impor
   Abwesenheitseinträge importiert (mit Duplikatschutz) und in Listen + PDF-Bericht angezeigt
 - **Monatsbericht als PDF**: Mitarbeiter laden ihren eigenen Bericht (Buchungen, Zeitkonto, Abwesenheiten, Urlaubskonto)
   unter `/report` herunter; Admin/Chef kann Berichte beliebiger Mitarbeiter erzeugen (Mitarbeiterliste → PDF-Symbol)
+- **Admin-Dashboard**: Übersicht **aller Mitarbeiter** pro Monat (Ist, Soll, Ausgezahlt, Saldo, Resturlaub, offene Anträge) mit DATEV-Export & Lohnliste direkt verlinkt
+- **Lohnliste (monatlich, DATEV-Upload)**: Admin → Lohnliste — ausgezahlte Stunden pro Mitarbeiter, händisch änderbar, „Defaults berechnen";
+  **Minijobber (kein Soll): 1:20-Regel** — Ist-Stunden gedeckelt auf Minijob-Grenze (Satz/Grenze in Einstellungen, Default 20 €/h, 556 €), Rest als Überstunden ins Zeitkonto;
+  andere Mitarbeiter: feste Auszahlung = Soll-Stunden. **Zeitkonto: Saldo = Ist − max(Soll, Ausgezahlt)** (Auszahlung vermerkt & wirkt auf den Saldo, auch im PDF);
+  CSV-Export `lohnliste_YYYY-MM.csv` für DATEV Unternehmen online; Migration `579566ff0ca5`
 - **Abwesenheiten verwalten (Admin/Chef)**: manuell anlegen (Von–Bis, Typ **Urlaub / Krank / Sonstiges** — wird auf die
   Arbeitsplan-Tage des Mitarbeiters aufgeteilt), bearbeiten, löschen; Duplikate und gesperrte Zeiträume werden übersprungen.
   Importierte Stempeluhr-Abwesenheiten bleiben sichtbar (Quelle „stempeluhr" vs. „manuell")

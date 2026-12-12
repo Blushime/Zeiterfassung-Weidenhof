@@ -177,6 +177,22 @@ class Abwesenheit(db.Model):
         return f"<Abwesenheit {self.user_id} {self.datum} {self.typ}>"
 
 
+class LohnlisteRow(db.Model):
+    """Pro Abrechnungszeitraum + Mitarbeiter: ausgezahlte Stunden (Lohnliste, DATEV-Upload)."""
+    __tablename__ = "lohnliste"
+    __table_args__ = (db.UniqueConstraint("period_id", "user_id", name="uq_lohnliste_period_user"),)
+
+    id = db.Column(db.Integer, primary_key=True)
+    period_id = db.Column(db.Integer, db.ForeignKey("abrechnungszeitraeume.id"), nullable=False, index=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False, index=True)
+    auszahl_stunden = db.Column(db.Float, nullable=False, default=0.0, server_default=db.text("0"))
+    bemerkung = db.Column(db.String(255), nullable=True)
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+    period = db.relationship("Abrechnungszeitraum")
+    user = db.relationship("User")
+
+
 class Setting(db.Model):
     __tablename__ = "settings"
 
