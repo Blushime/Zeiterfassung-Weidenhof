@@ -131,7 +131,7 @@ def test_arbzg_pausenregel(app, admin_user, worker, tmp_path):
         batch = import_stempeluhr_xlsx(str(path), admin_user, filename=path.name)
         assert batch.importiert == 3 and batch.fehler == 0
         entries = TimeEntry.query.filter_by(user_id=worker).order_by(TimeEntry.start).all()
-        assert (entries[0].dauer_minuten, entries[0].pause_minuten) == (480 - 30, 30)   # 8,5h -> 30 min
+        assert (entries[0].dauer_minuten, entries[0].pause_minuten) == (510 - 30, 30)   # 8,5h brutto -> 30 min Pause -> 480 netto
         assert (entries[1].dauer_minuten, entries[1].pause_minuten) == (600 - 45, 45)   # 10h -> 45 min
         assert (entries[2].dauer_minuten, entries[2].pause_minuten) == (300, 0)          # 5h -> keine
 
