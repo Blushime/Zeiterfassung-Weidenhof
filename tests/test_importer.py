@@ -145,3 +145,45 @@ def test_arbzg_pausenregel(app, admin_user, worker, tmp_path):
         entries2 = TimeEntry.query.filter_by(user_id=worker).order_by(TimeEntry.start).all()
         assert all(e.pause_minuten == 0 for e in entries2)
         assert entries2[0].dauer_minuten == 510  # 8,5h voll
+
+
+def test_pausen_recalc_vormonate(app, admin_user, worker):
+    """Rückwirkende ArbZG-Pausenregel für bereits importierte Buchungen (Vormonate)."""
+    from datetime import datetime as dt
+    from app.models import Setting
+    from app.utils import recalc_pausen_stempeluhr
+
+    with app.app_context():
+        # simuliert alte Importe (vor der Pausenregel): dauer = brutto, pause = 0
+        for day, von, bis in [(1, 8, 16), (2, 8, 18), (3, 8, 13)]:  # 8h, 10h, 5h
+            gross = (bis - von) * 60
+            db.session.add(TimeEntry(user_id=worker, start=dt(2026, 8, day, von, 0),
+                                     ende=dt(2026, 8, day, bis, 0), dauer_minuten=gross,
+                                     pause_minuten=0, kategorie="Allgemein", quelle="stempeluhr"))
+        db.session.commit()
+        changed = recalc_pausen_stempeluhr()
+        db.session.commit()
+        assert changed == 2  # 8h -> 30 min, 10h -> 45 min; 5h bleibt unverändert
+        entries = TimeEntry.query.filter_by(user_id=worker).order_by(TimeEntry.start).all()
+        assert (entries[0].dauer_minuten, entries[0].pause_minuten) == (480 - 30, 30)
+        assert (entries[1].dauer_minuten, entries[1].pause_minuten) == (600 - 45, 45)
+        assert (entries[2].dauer_minuten, entries[2].pause_minuten) == (300, 0)
+        # idempotent
+        assert recalc_pausen_stempeluhr() == 0
+        # Regel aus -> Pause 0, volle Brutto-Dauer
+        db.session.add(Setting(key="pause_regel_aktiv", value="0"))
+        db.session.commit()
+        assert recalc_pausen_stempeluhr() == 2
+        db.session.commit()
+        entries = TimeEntry.query.filter_by(user_id=worker).order_by(TimeEntry.start).all()
+        assert all(e.pause_minuten == 0 for e in entries) and entries[0].dauer_minuten == 480
+
+
+def test_pausen_recalc_route(client, admin_user, worker, app):
+    client.post("/login", data={"email": "admin@test.de", "password": "pw"})
+    r = client.post("/admin/pausen/neuberechnen", follow_redirects=True)
+    assert r.status_code == 200 and "neu berechnet" in r.get_data(as_text=True)
+    # als normaler Mitarbeiter: 403
+    client.get("/logout")
+    client.post("/login", data={"email": "max@test.de", "password": "pw"})
+    assert client.post("/admin/pausen/neuberechnen").status_code == 403

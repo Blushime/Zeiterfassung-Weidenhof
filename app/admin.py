@@ -38,6 +38,7 @@ from .utils import (
     permission_enabled,
     period_bounds,
     period_for,
+    recalc_pausen_stempeluhr,
     soll_minuten,
     urlaub_modus,
     urlaubskonto,
@@ -497,6 +498,17 @@ def import_upload():
             return redirect(url_for("admin.import_upload"))
     batches = ImportBatch.query.order_by(ImportBatch.hochgeladen_am.desc()).all()
     return render_template("admin/import.html", batches=batches)
+
+
+@bp.route("/pausen/neuberechnen", methods=["POST"])
+@login_required
+@chef_required
+def pausen_neuberechnen():
+    """ArbZG-Pausenregel rückwirkend auf alle bestehenden Stempeluhr-Importe anwenden (Vormonate)."""
+    changed = recalc_pausen_stempeluhr()
+    db.session.commit()
+    flash(f"Pausenregelung neu berechnet: {changed} Buchung(en) angepasst (Ist/Saldo/Lohnliste aktualisieren sich automatisch).", "success")
+    return redirect(url_for("admin.import_upload"))
 
 
 @bp.route("/import/<int:batch_id>")

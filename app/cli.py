@@ -3,6 +3,7 @@ from flask.cli import with_appcontext
 
 from .extensions import db
 from .models import Abrechnungszeitraum, User
+from .utils import recalc_pausen_stempeluhr
 
 
 def register_cli(app):
@@ -21,6 +22,14 @@ def register_cli(app):
         db.session.add(u)
         db.session.commit()
         click.echo(f"Admin-Konto angelegt: {email}")
+
+    @app.cli.command("pausen-neuberechnen")
+    @with_appcontext
+    def pausen_neuberechnen():
+        """ArbZG-Pausenregel rückwirkend auf alle Stempeluhr-Buchungen anwenden (Vormonate)."""
+        changed = recalc_pausen_stempeluhr()
+        db.session.commit()
+        click.echo(f"{changed} Buchung(en) angepasst.")
 
     @app.cli.command("seed-demo")
     @with_appcontext
