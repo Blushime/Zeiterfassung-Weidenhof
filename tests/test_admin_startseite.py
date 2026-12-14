@@ -71,3 +71,23 @@ def test_minijobber_sehen_urlaub_kachel_nicht(client, worker, app):
     client.post("/login", data={"email": "max@test.de", "password": "pw"})
     body = client.get("/").get_data(as_text=True)
     assert "Resturlaub" in body
+
+
+def test_pause_spalte_nur_in_admin_ansicht(client, admin_user, worker, app):
+    """Pause-Spalte nur in Admin-Ansichten (Buchungen + Stände), nicht beim Mitarbeiter."""
+    from datetime import datetime
+    with app.app_context():
+        db.session.add(TimeEntry(user_id=worker, start=datetime(2026, 10, 6, 8, 0),
+                                 ende=datetime(2026, 10, 6, 16, 51), dauer_minuten=8 * 60 + 21,
+                                 pause_minuten=30, kategorie="Allgemein", quelle="stempeluhr"))
+        db.session.commit()
+    client.post("/login", data={"email": "admin@test.de", "password": "pw"})
+    body = client.get("/admin/entries?jahr=2026&monat=10").get_data(as_text=True)
+    assert "Pause" in body and "00:30" in body and "08:21" in body
+    body = client.get(f"/admin/mitarbeiter/{worker}?jahr=2026&monat=10").get_data(as_text=True)
+    assert "Pause" in body and "00:30" in body
+    # Mitarbeiter sieht keine Pause-Spalte
+    client.get("/logout")
+    client.post("/login", data={"email": "max@test.de", "password": "pw"})
+    body = client.get("/entries?jahr=2026&monat=10").get_data(as_text=True)
+    assert "Pause" not in body
