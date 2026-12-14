@@ -40,7 +40,10 @@ from .utils import (
     period_for,
     recalc_pausen_stempeluhr,
     soll_minuten,
+    krank_tage_in_period,
+    neutral_minuten_in_period,
     urlaub_minuten_in_period,
+    urlaub_tage_in_period,
     urlaub_modus,
     urlaubskonto,
     user_perm_override,
@@ -315,6 +318,18 @@ def lohnliste():
                         flash(f"Ungültige Stundenzahl bei {u.name}.", "danger")
                         db.session.rollback()
                         return redirect(url_for("admin.lohnliste", jahr=jahr, monat=monat))
+                # Admin-Override neutrale Tage (Urlaub/Krank) — leer = automatisch
+                for key, attr in ((f"urlaub_{u.id}", "urlaub_tage_override"), (f"krank_{u.id}", "krank_tage_override")):
+                    raw_t = (request.form.get(key) or "").strip()
+                    if raw_t:
+                        try:
+                            setattr(row, attr, float(raw_t.replace(",", ".")))
+                        except ValueError:
+                            flash(f"Ungültige Tageszahl bei {u.name}.", "danger")
+                            db.session.rollback()
+                            return redirect(url_for("admin.lohnliste", jahr=jahr, monat=monat))
+                    else:
+                        setattr(row, attr, None)
                 row.bemerkung = (request.form.get(f"bem_{u.id}") or "").strip() or None
         db.session.commit()
         flash("Defaults berechnet und gespeichert." if action == "defaults" else "Lohnliste gespeichert.", "success")
@@ -334,6 +349,8 @@ def lohnliste():
                 row=LohnlisteRow.query.filter_by(period_id=period.id, user_id=u.id).first(),
                 saldo=ist - max(soll, ausz),
                 minijob=not u.hat_soll,
+                urlaub_t=urlaub_tage_in_period(u, period),
+                krank_t=krank_tage_in_period(u, period),
             )
         )
     satz, grenze = minijob_params()
@@ -614,7 +631,7 @@ def mitarbeiter_detail(user_id):
         ist=ist,
         soll=soll,
         ausz=auszahl_minuten(user, period),
-        urlaub_h=urlaub_minuten_in_period(user, period),
+        urlaub_h=neutral_minuten_in_period(user, period),
         saldo=saldo_minuten(user, period),
         konto=konto,
         antraege=antraege,
