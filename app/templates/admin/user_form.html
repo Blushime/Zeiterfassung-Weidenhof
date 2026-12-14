@@ -52,6 +52,8 @@
     {% endfor %}
     <p class="muted" style="margin:.4rem 0 0;">Urlaub- und Krankheitstage zählen nur an diesen Tagen.</p>
   </fieldset>
+  <label>Zeitkonto: Anfangsbestand / Vortrag (Stunden, auch negativ)
+    <input type="number" step="0.25" name="anfangsbestand" value="{{ '%.2f'|format((user.anfangsbestand_minuten or 0)/60) if user else '0' }}" placeholder="z. B. -12,5"></label>
 
   <h2>Berechtigungen (individuell für diesen Mitarbeiter)</h2>
   {% for key, label in permissions.items() %}
