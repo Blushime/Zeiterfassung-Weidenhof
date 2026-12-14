@@ -94,3 +94,39 @@ def test_dashboard_zeigt_vormonat(client, worker, app):
     assert r.status_code == 200
     r = client.get("/?jahr=2026&monat=9")
     assert "Stand: <strong>2026-09</strong>" in r.get_data(as_text=True)
+
+
+def test_urlaub_beeinflusst_zeitkonto(app, worker):
+    """Genehmigter Urlaub mindert effektiv das Soll: Saldo steigt um die Urlaubsstunden."""
+    from datetime import date
+    from app.models import Urlaubsantrag
+    from app.utils import urlaub_minuten_in_period
+
+    with app.app_context():
+        p = Abrechnungszeitraum.query.filter_by(jahr=2026, monat=9).first()
+        if p is None:
+            p = Abrechnungszeitraum(jahr=2026, monat=9, status="offen", soll_stunden=160)
+            db.session.add(p)
+            db.session.commit()
+        u = db.session.get(User, worker)
+        # 5 Werktage Urlaub (Mo-Fr 07.-11.09.2026), genehmigt
+        db.session.add(Urlaubsantrag(user_id=worker, von=date(2026, 9, 7), bis=date(2026, 9, 11),
+                                     tage=5, status="genehmigt"))
+        # nur beantragt -> zählt nicht
+        db.session.add(Urlaubsantrag(user_id=worker, von=date(2026, 9, 14), bis=date(2026, 9, 18),
+                                     tage=5, status="beantragt"))
+        db.session.commit()
+        assert urlaub_minuten_in_period(u, p) == 5 * 8 * 60
+        # Saldo enthält den Urlaub: ohne Einträge Ist=0, Ausgezahlt-Default=Soll=160h -> -160h + 40h = -120h
+        assert saldo_minuten(u, p) == -160 * 60 + 5 * 8 * 60
+        # Abwesenheit Typ Urlaub (manuell) zählt mit, doppelte Tage nur einmal
+        db.session.add(__import__("app.models", fromlist=["Abwesenheit"]).Abwesenheit(
+            user_id=worker, datum=date(2026, 9, 7), typ="Urlaub", quelle="manuell"))
+        db.session.add(__import__("app.models", fromlist=["Abwesenheit"]).Abwesenheit(
+            user_id=worker, datum=date(2026, 9, 21), typ="Urlaub", quelle="manuell"))
+        db.session.commit()
+        assert urlaub_minuten_in_period(u, p) == 6 * 8 * 60  # 07.09. doppelt -> nur einmal
+        # Modus Auszahlung -> Urlaub zählt nicht fürs Zeitkonto
+        u.urlaub_modus = "auszahlung"
+        db.session.commit()
+        assert urlaub_minuten_in_period(u, p) == 0

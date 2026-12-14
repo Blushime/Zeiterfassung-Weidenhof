@@ -15,6 +15,7 @@
     <p class="big">{{ fmt_hhmm(ist) }} <span class="muted">Ist</span></p>
     <p>{{ fmt_hhmm(soll) }} <span class="muted">Soll</span></p>
     <p>{{ fmt_hhmm(ausz) }} <span class="muted">Ausgezahlt</span></p>
+    {% if show_urlaub %}<p>{{ fmt_hhmm(urlaub_h) }} <span class="muted">davon Urlaub (zeitkonto-neutral)</span></p>{% endif %}
     <p class="big {{ 'neg' if saldo < 0 else 'pos' }}">{{ fmt_hhmm(saldo) }} <span class="muted">Zeitkonto gesamt (inkl. Vortrag)</span></p>
   </div>
   {% if show_urlaub %}

@@ -295,14 +295,43 @@ def auszahl_default_minuten(user, period, ist_min) -> int:
     return soll
 
 
+def urlaub_minuten_in_period(user, period) -> int:
+    """Urlaubstage im Zeitraum als Minuten — zeitkonto-neutral (Urlaub mindert effektiv das Soll).
+
+    Zählt genehmigte Urlaubsanträge + Abwesenheiten (Typ „Urlaub"), nur Tage des Arbeitsplans.
+    Nur im Urlaubsmodus „konto" (bei „Auszahlung" ist Urlaub über die Lohnliste abgegolten).
+    """
+    if urlaub_modus(user) != "konto":
+        return 0
+    from .models import Abwesenheit, Urlaubsantrag
+
+    s, e = period_bounds(period)
+    sd, ed = s.date(), (e - timedelta(days=1)).date()
+    plan = user_plan_days(user)
+    days = set()
+    for a in Abwesenheit.query.filter_by(user_id=user.id, typ="Urlaub").filter(
+        Abwesenheit.datum >= sd, Abwesenheit.datum <= ed
+    ):
+        if a.datum.weekday() in plan:
+            days.add(a.datum)
+    for ant in Urlaubsantrag.query.filter_by(user_id=user.id, status="genehmigt"):
+        lo, hi = max(ant.von, sd), min(ant.bis, ed)
+        d = lo
+        while d <= hi:
+            if d.weekday() in plan:
+                days.add(d)
+            d += timedelta(days=1)
+    return len(days) * int(round((user.urlaub_stunden_pro_tag or 8) * 60))
+
+
 def monat_saldo_minuten(user, period) -> int:
-    """Monats-Bewegung des Zeitkontos = Ist - Ausgezahlt.
+    """Monats-Bewegung des Zeitkontos = Ist - Ausgezahlt + Urlaub (neutral).
 
     Ausgezahlt = Lohnlisten-Eintrag (auch explizit 0 -> Saldo = Ist), sonst Default
-    (Soll-Stunden bzw. Minijobber-Cap). Damit landet z. B. beim Minijobber alles über
-    der Minijob-Grenze automatisch als Überstunden im Zeitkonto.
+    (Soll-Stunden bzw. Minijobber-Cap). Urlaub wird wieder gutgeschrieben, damit
+    Urlaubstage den Saldo nicht ins Minus ziehen.
     """
-    return ist_minuten(user.id, period) - auszahl_minuten(user, period)
+    return ist_minuten(user.id, period) - auszahl_minuten(user, period) + urlaub_minuten_in_period(user, period)
 
 
 def saldo_minuten(user, period) -> int:
