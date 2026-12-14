@@ -49,7 +49,7 @@
 
 <h2>Zeitbuchungen {{ period.name }}</h2>
 <table>
-  <thead><tr><th>Datum</th><th>Von</th><th>Bis</th><th>Dauer</th><th>Kategorie</th><th>Quelle</th><th>Bemerkung</th></tr></thead>
+  <thead><tr><th>Datum</th><th>Von</th><th>Bis</th><th>Dauer (netto)</th><th>Pause</th><th>Kategorie</th><th>Quelle</th><th>Bemerkung</th></tr></thead>
   <tbody>
   {% for en in entries %}
     <tr>
@@ -57,12 +57,13 @@
       <td>{{ en.start.strftime('%H:%M') }}</td>
       <td>{{ en.ende.strftime('%H:%M') if en.ende else 'läuft…' }}</td>
       <td>{{ fmt_hhmm(en.dauer) }}</td>
+      <td>{{ fmt_hhmm(en.pause_minuten or 0) }}</td>
       <td>{{ en.kategorie }}</td>
       <td>{{ en.quelle }}{% if en.origin %} ({{ en.origin }}){% endif %}</td>
       <td>{{ en.bemerkung or '' }}</td>
     </tr>
   {% else %}
-    <tr><td colspan="7" class="muted">Keine Buchungen in diesem Zeitraum.</td></tr>
+    <tr><td colspan="8" class="muted">Keine Buchungen in diesem Zeitraum.</td></tr>
   {% endfor %}
   </tbody>
 </table>
