@@ -21,6 +21,7 @@ from .utils import (
     plan_days_between,
     saldo_minuten,
     soll_minuten,
+    urlaub_modus,
     urlaubskonto,
 )
 
@@ -42,6 +43,9 @@ def _absenzen_in_period(user_id, period):
 @login_required
 def dashboard():
     now = datetime.now()
+    # Admin/Chef landen auf dem Admin-Dashboard (alle Mitarbeiter), nicht auf dem persönlichen Dashboard
+    if current_user.is_chef:
+        return redirect(url_for("admin.dashboard"))
     # Default: LETZTER Monat (Vormonat) — Mitarbeiter sehen auf der Startseite den Stand vom Vormonat.
     # Über ?jahr=&monat= kann ein anderer Monat gewählt werden.
     if request.args.get("jahr") and request.args.get("monat"):
@@ -77,6 +81,9 @@ def dashboard():
         antraege=antraege,
         fmt_hhmm=fmt_hhmm,
         now=now,
+        show_details=current_user.is_chef,
+        # Minijobber (Urlaubsmodus "Auszahlung" = Zwölftel) sehen die Urlaub-Kachel nicht
+        show_urlaub=urlaub_modus(current_user) != "auszahlung",
     )
 
 
@@ -89,6 +96,8 @@ def start_timer():
         flash("Es läuft bereits eine Buchung.", "info")
     else:
         kategorie = (request.form.get("kategorie") or "Allgemein").strip() or "Allgemein"
+        if not current_user.is_chef:
+            kategorie = "Allgemein"  # Kategorie nur für Admin/Chef
         entry = TimeEntry(
             user_id=current_user.id,
             start=datetime.now(),
@@ -132,7 +141,10 @@ def entries():
         datum_s = request.form.get("datum", "")
         von_s = request.form.get("von", "")
         bis_s = request.form.get("bis", "")
+        # Kategorie ist nur für Admin/Chef sichtbar/eingebbar — andere buchen immer "Allgemein"
         kategorie = (request.form.get("kategorie") or "Allgemein").strip() or "Allgemein"
+        if not current_user.is_chef:
+            kategorie = "Allgemein"
         bemerkung = (request.form.get("bemerkung") or "").strip() or None
         try:
             d = datetime.strptime(datum_s, "%Y-%m-%d").date()
@@ -178,6 +190,7 @@ def entries():
         monat=monat,
         perm_edit=permission_enabled("edit", current_user),
         perm_manual=permission_enabled("manual", current_user),
+        show_details=current_user.is_chef,
     )
 
 
@@ -211,6 +224,8 @@ def edit_entry(entry_id):
         entry.ende = ende
         entry.dauer_minuten = int((ende - start).total_seconds() // 60)
         entry.kategorie = (request.form.get("kategorie") or "Allgemein").strip() or "Allgemein"
+        if not current_user.is_chef:
+            entry.kategorie = "Allgemein"  # Kategorie nur für Admin/Chef
         entry.bemerkung = (request.form.get("bemerkung") or "").strip() or None
         try:
             db.session.commit()
@@ -219,7 +234,7 @@ def edit_entry(entry_id):
             db.session.rollback()
             flash(f"Änderung nicht möglich: {e}", "danger")
         return redirect(url_for("main.entries", jahr=start.year, monat=start.month))
-    return render_template("entry_form.html", entry=entry)
+    return render_template("entry_form.html", entry=entry, show_details=current_user.is_chef)
 
 
 @bp.route("/entries/<int:entry_id>/delete", methods=["POST"])

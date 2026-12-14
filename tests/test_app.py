@@ -2,13 +2,19 @@ from app.extensions import db
 from app.models import User
 
 
-def test_login_and_dashboard(client, admin_user):
-    # Login
+def test_login_and_dashboard(client, admin_user, worker):
+    # Login als Admin -> Startseite ist das Admin-Dashboard (Übersicht aller Mitarbeiter)
     resp = client.post("/login", data={"email": "admin@test.de", "password": "pw"},
                        follow_redirects=True)
     assert resp.status_code == 200
-    assert "Hallo Admin Test".encode() in resp.data
-    # Dashboard erreichbar, Logout
+    assert "Admin-Dashboard".encode() in resp.data
+    resp = client.get("/logout", follow_redirects=True)
+    assert resp.status_code == 200
+    # Login als Mitarbeiter -> persönliches Dashboard mit "Hallo ..."
+    resp = client.post("/login", data={"email": "max@test.de", "password": "pw"},
+                       follow_redirects=True)
+    assert resp.status_code == 200
+    assert "Hallo Max Mustermann".encode() in resp.data
     resp = client.get("/logout", follow_redirects=True)
     assert resp.status_code == 200
 

@@ -17,12 +17,14 @@
     <p>{{ fmt_hhmm(ausz) }} <span class="muted">Ausgezahlt</span></p>
     <p class="big {{ 'neg' if saldo < 0 else 'pos' }}">{{ fmt_hhmm(saldo) }} <span class="muted">Zeitkonto gesamt (inkl. Vortrag)</span></p>
   </div>
+  {% if show_urlaub %}
   <div class="card">
     <h2>Urlaub {{ konto.jahr }}</h2>
     <p class="big">{{ konto.rest }} <span class="muted">Resturlaub (Tage)</span></p>
     <p>{{ konto.genommen }} genommen von {{ konto.anspruch }} <span class="muted">Tagen</span></p>
     <p><a class="btn" href="{{ url_for('main.urlaub') }}">Urlaub beantragen</a></p>
   </div>
+  {% endif %}
   <div class="card">
     <h2>Monatsbericht</h2>
     <p class="muted">Dein Bericht für {{ period.name }} als PDF (Buchungen, Zeitkonto, Abwesenheiten, Urlaub).</p>
@@ -32,7 +34,7 @@
     <h2>Jetzt erfassen</h2>
     {% if running %}
       <p>Laufende Buchung seit <strong>{{ running.start.strftime('%d.%m.%Y %H:%M') }}</strong>
-        ({{ running.kategorie }}) — aktuell {{ fmt_hhmm(running.dauer) }}</p>
+        {% if show_details %}({{ running.kategorie }}) {% endif %}— aktuell {{ fmt_hhmm(running.dauer) }}</p>
       <form method="post" action="{{ url_for('main.stop_entry', entry_id=running.id) }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <button type="submit" class="btn danger">Stoppen</button>
@@ -40,7 +42,7 @@
     {% else %}
       <form method="post" action="{{ url_for('main.start_timer') }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <label>Kategorie <input type="text" name="kategorie" value="Allgemein"></label>
+        {% if show_details %}<label>Kategorie <input type="text" name="kategorie" value="Allgemein"></label>{% endif %}
         <button type="submit" class="btn primary">Starten</button>
       </form>
     {% endif %}
@@ -49,7 +51,7 @@
 
 <h2>Letzte Buchungen ({{ period.name }})</h2>
 <table>
-  <thead><tr><th>Datum</th><th>Von</th><th>Bis</th><th>Dauer</th><th>Kategorie</th><th>Quelle</th></tr></thead>
+  <thead><tr><th>Datum</th><th>Von</th><th>Bis</th><th>Dauer</th>{% if show_details %}<th>Kategorie</th><th>Quelle</th>{% endif %}</tr></thead>
   <tbody>
   {% for en in entries|reverse %}
     <tr>
@@ -57,8 +59,8 @@
       <td>{{ en.start.strftime('%H:%M') }}</td>
       <td>{{ en.ende.strftime('%H:%M') if en.ende else 'läuft…' }}</td>
       <td>{{ fmt_hhmm(en.dauer) }}</td>
-      <td>{{ en.kategorie }}</td>
-      <td>{{ en.quelle }}</td>
+      {% if show_details %}<td>{{ en.kategorie }}</td>
+      <td>{{ en.quelle }}</td>{% endif %}
     </tr>
   {% else %}
     <tr><td colspan="6" class="muted">Noch keine Buchungen in diesem Zeitraum.</td></tr>
