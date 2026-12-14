@@ -9,13 +9,15 @@ Die echte Personalnummer steht in 'Zweite Mitarbeiternr.' (Spalte 'Mitarbeiternu
 """
 
 import json
+import secrets
+import re
 from datetime import datetime, timedelta
 
 import openpyxl
 
 from .extensions import db
 from .models import Abwesenheit, ImportBatch, TimeEntry, User
-from .utils import get_or_create_period, parse_datum, parse_hhmm, parse_time, period_for
+from .utils import auto_pause_minuten, get_or_create_period, parse_datum, parse_hhmm, parse_time, period_for
 
 COLUMN_ALIASES = {
     "vorname": ["vorname", "firstname"],
@@ -26,6 +28,7 @@ COLUMN_ALIASES = {
     "hinaus": ["hinaus", "out", "gehen", "ende"],
     "out_origin": ["out origin", "out-origin", "quelle out"],
     "dauer": ["dauer", "duration"],
+    "pause": ["pause", "pausen", "break", "mittagspause", "pause (hh:mm)"],
     "projekt": ["projekt", "project", "kategorie"],
     "mitarbeiternummer": ["mitarbeiternummer", "personalnummer", "mitarbeiter-nr", "personal-nr"],
     "zweite_mitarbeiternr": ["zweite mitarbeiternr.", "zweite mitarbeiternummer", "zweite nr", "mitarbeiter nr 2"],
@@ -58,6 +61,53 @@ def _find_user(vorname, nachname, personalnummer):
     return None
 
 
+def _parse_pause_minuten(value):
+    """Pause aus der Stempeluhr: 'HH:MM' als Text, Zahl als Minuten, timedelta, datetime.time."""
+    if value is None or value == "":
+        return 0
+    if isinstance(value, timedelta):
+        return int(value.total_seconds() // 60)
+    if isinstance(value, (int, float)):
+        return int(value)
+    if isinstance(value, datetime):
+        return value.hour * 60 + value.minute
+    s = str(value).strip()
+    if not s or s in ("00:00", "0:00", "-"):
+        return 0
+    if re.fullmatch(r"\d+", s):
+        return int(s)
+    m = parse_hhmm(s)
+    return m if m is not None else 0
+
+
+def _create_user_from_import(vorname, nachname, personalnummer, department=None):
+    """Legt einen neuen Mitarbeiter aus den Importdaten an (mit Zufallspasswort)."""
+    name = f"{vorname or ''} {nachname or ''}".strip() or f"MA {personalnummer}".strip()
+    slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-") or "ma"
+    email = f"{slug}@import.local"
+    i = 2
+    while User.query.filter(db.func.lower(User.email) == email).first():
+        email = f"{slug}-{i}@import.local"
+        i += 1
+    pn = str(personalnummer).strip() if personalnummer not in (None, "") else None
+    if pn:
+        while User.query.filter(User.personalnummer == pn).first():
+            pn = f"{pn}-{i}"
+            i += 1
+    user = User(
+        email=email,
+        name=name,
+        personalnummer=pn,
+        role="mitarbeiter",
+        aktiv=True,
+        department=str(department).strip() if department else None,
+    )
+    user.set_password(secrets.token_urlsafe(24))
+    db.session.add(user)
+    db.session.flush()
+    return user
+
+
 def import_stempeluhr_xlsx(path, hochgeladen_von_id, filename=None):
     """Importiert eine Stempeluhr-Excel-Datei. Liefert den ImportBatch (commit ist inkludiert)."""
     wb = openpyxl.load_workbook(path, data_only=True, read_only=True)
@@ -81,7 +131,7 @@ def import_stempeluhr_xlsx(path, hochgeladen_von_id, filename=None):
         db.session.flush()
 
         log = []
-        counts = {"zeilen": 0, "importiert": 0, "doppelt": 0, "fehler": 0, "abwesenheit": 0}
+        counts = {"zeilen": 0, "importiert": 0, "doppelt": 0, "fehler": 0, "abwesenheit": 0, "neu_mitarbeiter": 0}
         current = {"vorname": None, "nachname": None, "datum": None}
 
         def cell(row, key):
@@ -112,18 +162,29 @@ def import_stempeluhr_xlsx(path, hochgeladen_von_id, filename=None):
             abw_text = str(abw).strip() if abw is not None else ""
 
             pn = cell(row, "zweite_mitarbeiternr") or cell(row, "mitarbeiternummer")
+            dept = cell(row, "department")
             user = _find_user(current["vorname"], current["nachname"], pn)
             if user is None:
-                counts["fehler"] += 1
+                # Unbekannter Mitarbeiter -> automatisch anlegen
+                if not (current["vorname"] or current["nachname"] or pn):
+                    counts["fehler"] += 1
+                    log.append({
+                        "zeile": lineno,
+                        "status": "fehler",
+                        "datum": d.isoformat(),
+                        "meldung": "Weder Name noch Mitarbeiternummer in der Zeile.",
+                    })
+                    continue
+                user = _create_user_from_import(current["vorname"], current["nachname"], pn, dept)
+                counts["neu_mitarbeiter"] += 1
                 log.append({
                     "zeile": lineno,
-                    "status": "fehler",
+                    "status": "neu",
+                    "mitarbeiter": user.name,
                     "datum": d.isoformat(),
-                    "meldung": f"Kein Mitarbeiter gefunden ({current['vorname']} {current['nachname']}, Nr. {pn!r}).",
+                    "meldung": f"Mitarbeiter neu angelegt: {user.name} (Nr. {pn!r}, {user.email}).",
                 })
-                continue
             # Department aus der Stempeluhr übernehmen (z. B. "Minijobber"), wenn gesetzt
-            dept = cell(row, "department")
             if dept and str(dept).strip() and (user.department or "") != str(dept).strip():
                 user.department = str(dept).strip()
 
@@ -190,6 +251,10 @@ def import_stempeluhr_xlsx(path, hochgeladen_von_id, filename=None):
             dauer = parse_hhmm(cell(row, "dauer"))
             if dauer is None:
                 dauer = int((ende - start).total_seconds() // 60)
+            # Nur die smarte ArbZG-Pausenregelung (Pause-Spalte der Datei wird NICHT verwendet):
+            # brutto > 9 h -> 45 Min, brutto > 6 h -> 30 Min (Schwellen in Einstellungen konfigurierbar)
+            pause = auto_pause_minuten(dauer)
+            dauer_netto = max(0, dauer - pause)  # Pause wird von der Summe abgezogen
 
             period = get_or_create_period(start)
             if period.gesperrt:
@@ -225,7 +290,8 @@ def import_stempeluhr_xlsx(path, hochgeladen_von_id, filename=None):
                 user_id=user.id,
                 start=start,
                 ende=ende,
-                dauer_minuten=dauer,
+                dauer_minuten=dauer_netto,
+                pause_minuten=pause,
                 kategorie=kategorie,
                 bemerkung=bemerkung,
                 quelle="stempeluhr",
@@ -248,6 +314,7 @@ def import_stempeluhr_xlsx(path, hochgeladen_von_id, filename=None):
         batch.doppelt = counts["doppelt"]
         batch.fehler = counts["fehler"]
         batch.abwesenheit = counts["abwesenheit"]
+        batch.neu_mitarbeiter = counts["neu_mitarbeiter"]
         batch.log = json.dumps(log, ensure_ascii=False)
         if counts["fehler"] and counts["importiert"] == 0:
             batch.status = "fehler"

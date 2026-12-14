@@ -207,6 +207,31 @@ def soll_minuten(user, period) -> int:
     return int(round(user.soll_wochenstunden / 5 * workdays_in_month(period.jahr, period.monat) * 60))
 
 
+def auto_pause_minuten(dauer_brutto_min: int) -> int:
+    """Smarte Pausenregelung (ArbZG-orientiert), konfigurierbar in den Settings:
+    brutto > 9 h -> 45 Min, brutto > 6 h -> 30 Min, sonst 0. Deaktivierbar via pause_regel_aktiv=0."""
+    s = Setting.query.filter_by(key="pause_regel_aktiv").first()
+    if s is not None and s.value == "0":
+        return 0
+
+    def _num(key, default):
+        row = Setting.query.filter_by(key=key).first()
+        if row and row.value:
+            try:
+                return float(row.value.replace(",", "."))
+            except ValueError:
+                pass
+        return default
+
+    ab6 = _num("pause_ab_6h_min", 30.0)
+    ab9 = _num("pause_ab_9h_min", 45.0)
+    if dauer_brutto_min > 9 * 60:
+        return int(ab9)
+    if dauer_brutto_min > 6 * 60:
+        return int(ab6)
+    return 0
+
+
 def auszahl_minuten(user, period) -> int:
     """Ausgezahlte Stunden (Lohnliste) dieses Zeitraums in Minuten; 0 wenn kein Eintrag."""
     from .models import LohnlisteRow

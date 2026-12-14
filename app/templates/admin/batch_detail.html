@@ -4,7 +4,7 @@
 <h1>Import-Protokoll: {{ batch.filename }}</h1>
 <p class="muted">{{ batch.hochgeladen_am.strftime('%d.%m.%Y %H:%M') }} von {{ batch.uploader.name if batch.uploader else '—' }} —
   Status: {{ batch.status }} |
-  Zeilen: {{ batch.zeilen }}, importiert: {{ batch.importiert }}, doppelt: {{ batch.doppelt }},
+  Zeilen: {{ batch.zeilen }}, importiert: {{ batch.importiert }}, doppelt: {{ batch.doppelt }}, neu angelegt: {{ batch.neu_mitarbeiter }},
   Fehler: {{ batch.fehler }}, Abwesenheit: {{ batch.abwesenheit }}</p>
 <p><a class="btn" href="{{ url_for('admin.import_upload') }}">&larr; Zurück zum Import</a></p>
 <table>
