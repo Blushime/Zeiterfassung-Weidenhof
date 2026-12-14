@@ -13,10 +13,14 @@
 </head>
 <body class="{% block bodyclass %}{% endblock %}">
 <header class="topbar">
-  <a class="brand" href="{{ url_for('main.dashboard') }}"><span class="mark">⏱</span> Zeiterfassung</a>
+  <a class="brand" href="{{ url_for('admin.dashboard') if current_user.is_chef else url_for('main.dashboard') }}"><span class="mark">⏱</span> Zeiterfassung</a>
   {% if current_user.is_authenticated %}
   <nav class="nav">
+    {% if current_user.is_chef %}
+    <a href="{{ url_for('admin.dashboard') }}">Dashboard</a>
+    {% else %}
     <a href="{{ url_for('main.dashboard') }}">Dashboard</a>
+    {% endif %}
     <a href="{{ url_for('main.entries') }}">Meine Zeiten</a>
     <a href="{{ url_for('main.urlaub') }}">Urlaub</a>
     {% if current_user.is_chef %}

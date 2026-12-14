@@ -17,7 +17,7 @@
     <label>Datum <input type="date" name="datum" required></label>
     <label>Von <input type="time" name="von" required></label>
     <label>Bis <input type="time" name="bis" required></label>
-    <label>Kategorie <input type="text" name="kategorie" value="Allgemein"></label>
+    {% if show_details %}<label>Kategorie <input type="text" name="kategorie" value="Allgemein"></label>{% endif %}
     <label>Bemerkung <input type="text" name="bemerkung"></label>
     <button type="submit" class="btn primary">Speichern</button>
   </form>
@@ -29,7 +29,7 @@
 <p><a class="btn primary" href="{{ url_for('main.report', jahr=jahr, monat=monat) }}">&#128196; Monatsbericht als PDF</a></p>
 
 <table>
-  <thead><tr><th>Datum</th><th>Von</th><th>Bis</th><th>Dauer</th><th>Kategorie</th><th>Quelle</th><th>Bemerkung</th><th></th></tr></thead>
+  <thead><tr><th>Datum</th><th>Von</th><th>Bis</th><th>Dauer</th>{% if show_details %}<th>Kategorie</th><th>Quelle</th>{% endif %}<th>Bemerkung</th><th></th></tr></thead>
   <tbody>
   {% for en in entries %}
     <tr>
@@ -37,8 +37,8 @@
       <td>{{ en.start.strftime('%H:%M') }}</td>
       <td>{{ en.ende.strftime('%H:%M') if en.ende else 'läuft…' }}</td>
       <td>{{ fmt_hhmm(en.dauer) }}</td>
-      <td>{{ en.kategorie }}</td>
-      <td>{{ en.quelle }}{% if en.origin %} ({{ en.origin }}){% endif %}</td>
+      {% if show_details %}<td>{{ en.kategorie }}</td>
+      <td>{{ en.quelle }}{% if en.origin %} ({{ en.origin }}){% endif %}</td>{% endif %}
       <td>{{ en.bemerkung or '' }}</td>
       <td>
         {% if en.laufend %}
@@ -64,10 +64,10 @@
 
 <h2>Abwesenheiten ({{ period.name }})</h2>
 <table>
-  <thead><tr><th>Datum</th><th>Typ</th><th>Quelle</th><th>Bemerkung</th></tr></thead>
+  <thead><tr><th>Datum</th><th>Typ</th>{% if show_details %}<th>Quelle</th>{% endif %}<th>Bemerkung</th></tr></thead>
   <tbody>
   {% for a in absenzen %}
-    <tr><td>{{ a.datum.strftime('%d.%m.%Y') }}</td><td>{{ a.typ }}</td><td>{{ a.quelle }}</td><td>{{ a.bemerkung or '' }}</td></tr>
+    <tr><td>{{ a.datum.strftime('%d.%m.%Y') }}</td><td>{{ a.typ }}</td>{% if show_details %}<td>{{ a.quelle }}</td>{% endif %}<td>{{ a.bemerkung or '' }}</td></tr>
   {% else %}
     <tr><td colspan="4" class="muted">Keine Abwesenheiten in diesem Zeitraum.</td></tr>
   {% endfor %}

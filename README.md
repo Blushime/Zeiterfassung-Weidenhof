@@ -30,6 +30,8 @@ Team-Zeiterfassung (Web-App) mit **Urlaubsverwaltung**, **Stempeluhr-Excel-Impor
   unter `/report` herunter; Admin/Chef kann Berichte beliebiger Mitarbeiter erzeugen (Mitarbeiterliste → PDF-Symbol)
 - **Zeitkonto pro Mitarbeiter** (Admin → ⏳ Zeitkonto, auswählbar + bearbeitbar): **Anfangsbestand/Vortrag** (Stunden, auch negativ) wird gesetzt und fließt in den Saldo ein;
   **Saldo = Anfangsbestand + Summe aller Monats-Salden (Ist − max(Soll, Ausgezahlt))** kumuliert über alle Zeiträume — sichtbar auf Admin-Dashboard (Spalte „Zeitkonto gesamt"), Stände-Seite, Mitarbeiter-Dashboard und PDF; Migration `fe84bef8966f`
+- **Admin/Chef als Startseite**: `/` leitet Admin/Chef direkt auf das **Admin-Dashboard** (alle Mitarbeiter) um; persönliche Zeiten bleiben über „Meine Zeiten" erreichbar
+- **Kategorie & Quelle nur für Admin/Chef sichtbar** (Mitarbeiter sehen sie in Buchungsliste, Formular und Dashboard nicht; serverseitig wird für Nicht-Admins immer „Allgemein" gespeichert)
 - **Admin-Dashboard**: Übersicht **aller Mitarbeiter** pro Monat (Ist, Soll, Ausgezahlt, Saldo, Resturlaub, offene Anträge) mit DATEV-Export & Lohnliste direkt verlinkt
 - **Lohnliste (monatlich, DATEV-Upload)**: Admin → Lohnliste — ausgezahlte Stunden pro Mitarbeiter, händisch änderbar, „Defaults berechnen";
   **Minijobber (kein Soll): 1:20-Regel** — Ist-Stunden gedeckelt auf Minijob-Grenze (Satz/Grenze in Einstellungen, Default 20 €/h, 556 €), Rest als Überstunden ins Zeitkonto;
