@@ -17,7 +17,7 @@ def _write_xlsx(path):
     ws = wb.active
     ws.title = "Zeitbericht"
     ws.append(HEADER)
-    # Tag 1: eine Buchung mit 30 Min Pause -> netto 03:30
+    # Tag 1: eine Buchung (04:00 brutto, Datei-Pause 00:30 wird IGNORIERT -> nur ArbZG-Regel: 4h < 6h -> keine Pause)
     ws.append(["Max", "Mustermann", "01-09-2026", "08:00", "RFID", "12:00", "RFID",
                "04:00", "", None, "82", "flex", "04:00", "00:00", "00:30", "flex", "00:00",
                "", "Weidenhof GmbH", "Feste", ""])
@@ -58,10 +58,10 @@ def test_import_stempeluhr(app, admin_user, worker, tmp_path):
 
         entries = TimeEntry.query.filter_by(quelle="stempeluhr").order_by(TimeEntry.start).all()
         assert len(entries) == 4
-        # Max: 01-09 mit 30 Min Pause -> netto 03:30
+        # Max: 01-09 04:00 brutto, Datei-Pause wird ignoriert, ArbZG-Regel greift nicht (< 6 h) -> 240 min, 0 Pause
         max_entries = TimeEntry.query.filter_by(user_id=worker).order_by(TimeEntry.start).all()
-        assert max_entries[0].dauer_minuten == 210  # 04:00 brutto - 00:30 Pause = 03:30 netto
-        assert max_entries[0].pause_minuten == 30
+        assert max_entries[0].dauer_minuten == 240
+        assert max_entries[0].pause_minuten == 0
         assert max_entries[1].dauer_minuten == 240 and max_entries[1].pause_minuten == 0
         assert max_entries[2].kategorie == "Projekt A"
         assert max_entries[2].origin == "Manuell/Manuell"
@@ -100,3 +100,48 @@ def test_import_gesperrter_zeitraum(app, admin_user, worker, tmp_path):
         assert batch.fehler == 5
         assert TimeEntry.query.count() == 0
         assert Abwesenheit.query.count() == 0
+
+
+def _write_xlsx_pause(path, rows):
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "Zeitbericht"
+    ws.append(HEADER)
+    for r in rows:
+        ws.append(r)
+    wb.save(path)
+
+
+def _row(datum, hinein, hinaus, dauer, pause="00:00"):
+    return [ "Max", "Mustermann", datum, hinein, "RFID", hinaus, "RFID",
+             dauer, "", None, "82", "flex", dauer, "00:00", pause, "flex", "00:00",
+             "", "Weidenhof GmbH", "Feste", "" ]
+
+
+def test_arbzg_pausenregel(app, admin_user, worker, tmp_path):
+    """Nur automatische ArbZG-Regel: >6h -> 30 Min, >9h -> 45 Min; Datei-Pause wird ignoriert."""
+    from app.models import Setting
+    path = tmp_path / "pause.xlsx"
+    _write_xlsx_pause(path, [
+        _row("01-09-2026", "08:00", "16:30", "08:30", pause="00:45"),  # 8,5h -> 30 min (Datei-Pause 45 ignoriert)
+        _row("02-09-2026", "08:00", "18:00", "10:00"),                  # 10h -> 45 min
+        _row("03-09-2026", "08:00", "13:00", "05:00"),                  # 5h -> 0
+    ])
+    with app.app_context():
+        batch = import_stempeluhr_xlsx(str(path), admin_user, filename=path.name)
+        assert batch.importiert == 3 and batch.fehler == 0
+        entries = TimeEntry.query.filter_by(user_id=worker).order_by(TimeEntry.start).all()
+        assert (entries[0].dauer_minuten, entries[0].pause_minuten) == (480 - 30, 30)   # 8,5h -> 30 min
+        assert (entries[1].dauer_minuten, entries[1].pause_minuten) == (600 - 45, 45)   # 10h -> 45 min
+        assert (entries[2].dauer_minuten, entries[2].pause_minuten) == (300, 0)          # 5h -> keine
+
+        # Regel deaktivierbar -> Datei-Pause auch nicht mehr relevant, keine Pause
+        s = Setting(key="pause_regel_aktiv", value="0")
+        db.session.add(s)
+        db.session.commit()
+        TimeEntry.query.delete()
+        db.session.commit()
+        batch2 = import_stempeluhr_xlsx(str(path), admin_user, filename=path.name)
+        entries2 = TimeEntry.query.filter_by(user_id=worker).order_by(TimeEntry.start).all()
+        assert all(e.pause_minuten == 0 for e in entries2)
+        assert entries2[0].dauer_minuten == 510  # 8,5h voll

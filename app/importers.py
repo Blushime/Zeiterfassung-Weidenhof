@@ -17,7 +17,7 @@ import openpyxl
 
 from .extensions import db
 from .models import Abwesenheit, ImportBatch, TimeEntry, User
-from .utils import get_or_create_period, parse_datum, parse_hhmm, parse_time, period_for
+from .utils import auto_pause_minuten, get_or_create_period, parse_datum, parse_hhmm, parse_time, period_for
 
 COLUMN_ALIASES = {
     "vorname": ["vorname", "firstname"],
@@ -251,7 +251,9 @@ def import_stempeluhr_xlsx(path, hochgeladen_von_id, filename=None):
             dauer = parse_hhmm(cell(row, "dauer"))
             if dauer is None:
                 dauer = int((ende - start).total_seconds() // 60)
-            pause = _parse_pause_minuten(cell(row, "pause"))
+            # Nur die smarte ArbZG-Pausenregelung (Pause-Spalte der Datei wird NICHT verwendet):
+            # brutto > 9 h -> 45 Min, brutto > 6 h -> 30 Min (Schwellen in Einstellungen konfigurierbar)
+            pause = auto_pause_minuten(dauer)
             dauer_netto = max(0, dauer - pause)  # Pause wird von der Summe abgezogen
 
             period = get_or_create_period(start)
