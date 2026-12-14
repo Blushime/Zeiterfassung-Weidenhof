@@ -14,7 +14,9 @@ Team-Zeiterfassung (Web-App) mit **Urlaubsverwaltung**, **Stempeluhr-Excel-Impor
 - **Abrechnungszeiträume**: anlegen, sperren (keine Änderungen mehr), abrechnen
 - **Stempeluhr-Import**: Excel-"Zeitbericht" hochladen — Mitarbeiter-Zuordnung über `Zweite Mitarbeiternr.`
   (Personalnummer) oder Name, Forward-Fill von Folgezeilen, Duplikatschutz (erneuter Import importiert nichts doppelt),
-  Protokoll pro Zeile (ok / doppelt / Fehler / Abwesenheit)
+  Protokoll pro Zeile (ok / doppelt / Fehler / Abwesenheit / **neu angelegt**);
+  **unbekannte Mitarbeiter werden automatisch neu angelegt** (Name, Personalnummer, Abteilung aus der Datei; Zufallspasswort — Admin kann es setzen);
+  **Pause (Spalte „Pause") wird erkannt und von der Dauer abgezogen** (Netto-Dauer, `pause_minuten` wird mitgespeichert); Migration `b78e37861a2e`
 - **Urlaub**: Antrag stellen (Arbeitstage Mo–Fr werden automatisch gezählt), Genehmigung/Ablehnung durch Chef,
   Urlaubskonto (Anspruch − genehmigte Tage = Rest); **E-Mail-Benachrichtigung** an alle aktiven Chef/Admin bei neuem Antrag
   (SMTP konfigurierbar unter Admin → Einstellungen; ohne SMTP-Host stumm deaktiviert).

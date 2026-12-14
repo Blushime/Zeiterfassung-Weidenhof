@@ -90,6 +90,7 @@ class TimeEntry(db.Model):
     start = db.Column(db.DateTime, nullable=False, index=True)
     ende = db.Column(db.DateTime, nullable=True)  # None = laufende Buchung
     dauer_minuten = db.Column(db.Integer, nullable=True)
+    pause_minuten = db.Column(db.Integer, nullable=False, default=0, server_default=db.text("0"))  # aus Stempeluhr erkannte Pause
     kategorie = db.Column(db.String(80), nullable=False, default="Allgemein")
     bemerkung = db.Column(db.Text, nullable=True)
     quelle = db.Column(db.String(20), nullable=False, default="manuell")  # manuell|stempeluhr
@@ -132,6 +133,7 @@ class ImportBatch(db.Model):
     doppelt = db.Column(db.Integer, nullable=False, default=0)
     fehler = db.Column(db.Integer, nullable=False, default=0)
     abwesenheit = db.Column(db.Integer, nullable=False, default=0)
+    neu_mitarbeiter = db.Column(db.Integer, nullable=False, default=0, server_default=db.text("0"))
     log = db.Column(db.Text, nullable=True)  # JSON-Liste der Zeilenprotokolle
 
     uploader = db.relationship("User", backref="imports")

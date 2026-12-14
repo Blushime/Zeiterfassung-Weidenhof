@@ -42,6 +42,11 @@ def test_db_upgrade_creates_full_schema(tmp_path):
     assert "soll_stunden_monat" in cols
     assert "arbeitsplan" in cols
     assert "anfangsbestand_minuten" in cols
+    with app.app_context():
+        cols_te = [c["name"] for c in inspect(db.engine).get_columns("time_entries")]
+        cols_ib = [c["name"] for c in inspect(db.engine).get_columns("import_batches")]
+    assert "pause_minuten" in cols_te
+    assert "neu_mitarbeiter" in cols_ib
 
     with app.app_context():
         period_cols = [c["name"] for c in inspect(db.engine).get_columns("abrechnungszeitraeume")]
