@@ -24,8 +24,8 @@
         <td>{{ r.user.name }}{% if r.minijob %} <span class="badge">Minijob</span>{% endif %}</td>
         <td>{{ fmt_hhmm(r.ist) }}</td>
         <td>{{ fmt_hhmm(r.soll) }}</td>
-        <td><input type="number" step="0.25" name="auszahl_{{ r.user.id }}" value="{{ '%.2f'|format(r.row.auszahl_stunden if r.row else (r.default/60)) }}" style="width:90px" {% if locked %}disabled{% endif %}></td>
-        <td class="muted">{{ '%.2f'|format(r.default/60) }} h</td>
+        <td><input type="text" name="auszahl_{{ r.user.id }}" value="{{ fmt_hhmm((r.row.auszahl_stunden * 60) if r.row else r.default) }}" placeholder="z. B. 160:30" style="width:90px" {% if locked %}disabled{% endif %} title="Stunden:Minuten, z. B. 160:30"></td>
+        <td class="muted">{{ fmt_hhmm(r.default) }}</td>
         <td><input type="number" step="0.5" name="urlaub_{{ r.user.id }}" value="{{ r.row.urlaub_tage_override if r.row and r.row.urlaub_tage_override is not none else r.urlaub_t }}" style="width:70px" {% if locked %}disabled{% endif %} title="leer = automatisch ({{ r.urlaub_t }})"></td>
         <td><input type="number" step="0.5" name="krank_{{ r.user.id }}" value="{{ r.row.krank_tage_override if r.row and r.row.krank_tage_override is not none else r.krank_t }}" style="width:70px" {% if locked %}disabled{% endif %} title="leer = automatisch ({{ r.krank_t }})"></td>
         <td class="{{ 'neg' if r.saldo < 0 else 'pos' }}">{{ fmt_hhmm(r.saldo) }}</td>
