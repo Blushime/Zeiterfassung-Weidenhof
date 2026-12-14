@@ -130,3 +130,35 @@ def test_urlaub_beeinflusst_zeitkonto(app, worker):
         u.urlaub_modus = "auszahlung"
         db.session.commit()
         assert urlaub_minuten_in_period(u, p) == 0
+
+
+def test_krank_zeitkonto_und_lohnliste_override(app, worker, admin_user):
+    """Krankheitstage sind zeitkonto-neutral (nur Modus konto); Lohnlisten-Override wirkt."""
+    from datetime import date
+    from app.models import Abwesenheit, LohnlisteRow, Urlaubsantrag
+    from app.utils import krank_tage_in_period, neutral_minuten_in_period, saldo_minuten
+
+    with app.app_context():
+        p = Abrechnungszeitraum.query.filter_by(jahr=2026, monat=9).first()
+        if p is None:
+            p = Abrechnungszeitraum(jahr=2026, monat=9, status="offen", soll_stunden=160)
+            db.session.add(p)
+            db.session.commit()
+        u = db.session.get(User, worker)
+        db.session.add(Abwesenheit(user_id=worker, datum=date(2026, 9, 7), typ="Krank", quelle="manuell"))
+        db.session.add(Abwesenheit(user_id=worker, datum=date(2026, 9, 8), typ="Krank", quelle="manuell"))
+        db.session.add(Abwesenheit(user_id=worker, datum=date(2026, 9, 9), typ="Urlaub", quelle="manuell"))
+        db.session.commit()
+        assert krank_tage_in_period(u, p) == 2
+        # 2 Krank + 1 Urlaub = 3 Tage * 8h = 24h neutral; Ist=0, Ausgezahlt-Default=Soll=160h
+        assert neutral_minuten_in_period(u, p) == 3 * 8 * 60
+        assert saldo_minuten(u, p) == -160 * 60 + 3 * 8 * 60
+        # Admin-Override in der Lohnliste: Urlaub 1 Tag, Krank 0 -> neutral = 8h
+        db.session.add(LohnlisteRow(period_id=p.id, user_id=worker, auszahl_stunden=160.0,
+                                    urlaub_tage_override=1.0, krank_tage_override=0.0))
+        db.session.commit()
+        assert neutral_minuten_in_period(u, p) == 1 * 8 * 60
+        # Modus Auszahlung (Minijobber) -> krank zählt nicht
+        u.urlaub_modus = "auszahlung"
+        db.session.commit()
+        assert neutral_minuten_in_period(u, p) == 0

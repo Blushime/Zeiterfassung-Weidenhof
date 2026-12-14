@@ -190,6 +190,9 @@ class LohnlisteRow(db.Model):
     period_id = db.Column(db.Integer, db.ForeignKey("abrechnungszeitraeume.id"), nullable=False, index=True)
     user_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False, index=True)
     auszahl_stunden = db.Column(db.Float, nullable=False, default=0.0, server_default=db.text("0"))
+    # Admin-Overrides für die zeitkonto-neutralen Tage im Monat (leer = automatisch aus Anträgen/Abwesenheiten)
+    urlaub_tage_override = db.Column(db.Float, nullable=True)
+    krank_tage_override = db.Column(db.Float, nullable=True)
     bemerkung = db.Column(db.String(255), nullable=True)
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 

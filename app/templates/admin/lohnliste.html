@@ -17,7 +17,7 @@
 <form method="post">
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   <table>
-    <thead><tr><th>Mitarbeiter</th><th>Ist</th><th>Soll</th><th>Ausgezahlt (h)</th><th>Default</th><th>Saldo danach</th><th>Bemerkung</th></tr></thead>
+    <thead><tr><th>Mitarbeiter</th><th>Ist</th><th>Soll</th><th>Ausgezahlt (h)</th><th>Default</th><th>Urlaub (Tage)</th><th>Krank (Tage)</th><th>Saldo danach</th><th>Bemerkung</th></tr></thead>
     <tbody>
     {% for r in rows %}
       <tr>
@@ -26,11 +26,13 @@
         <td>{{ fmt_hhmm(r.soll) }}</td>
         <td><input type="number" step="0.25" name="auszahl_{{ r.user.id }}" value="{{ '%.2f'|format(r.row.auszahl_stunden if r.row else (r.default/60)) }}" style="width:90px" {% if locked %}disabled{% endif %}></td>
         <td class="muted">{{ '%.2f'|format(r.default/60) }} h</td>
+        <td><input type="number" step="0.5" name="urlaub_{{ r.user.id }}" value="{{ r.row.urlaub_tage_override if r.row and r.row.urlaub_tage_override is not none else r.urlaub_t }}" style="width:70px" {% if locked %}disabled{% endif %} title="leer = automatisch ({{ r.urlaub_t }})"></td>
+        <td><input type="number" step="0.5" name="krank_{{ r.user.id }}" value="{{ r.row.krank_tage_override if r.row and r.row.krank_tage_override is not none else r.krank_t }}" style="width:70px" {% if locked %}disabled{% endif %} title="leer = automatisch ({{ r.krank_t }})"></td>
         <td class="{{ 'neg' if r.saldo < 0 else 'pos' }}">{{ fmt_hhmm(r.saldo) }}</td>
         <td><input type="text" name="bem_{{ r.user.id }}" value="{{ r.row.bemerkung if r.row and r.row.bemerkung else '' }}" {% if locked %}disabled{% endif %}></td>
       </tr>
     {% else %}
-      <tr><td colspan="7" class="muted">Keine aktiven Mitarbeiter.</td></tr>
+      <tr><td colspan="9" class="muted">Keine aktiven Mitarbeiter.</td></tr>
     {% endfor %}
     </tbody>
   </table>

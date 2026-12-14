@@ -295,25 +295,30 @@ def auszahl_default_minuten(user, period, ist_min) -> int:
     return soll
 
 
-def urlaub_minuten_in_period(user, period) -> int:
-    """Urlaubstage im Zeitraum als Minuten — zeitkonto-neutral (Urlaub mindert effektiv das Soll).
-
-    Zählt genehmigte Urlaubsanträge + Abwesenheiten (Typ „Urlaub"), nur Tage des Arbeitsplans.
-    Nur im Urlaubsmodus „konto" (bei „Auszahlung" ist Urlaub über die Lohnliste abgegolten).
-    """
-    if urlaub_modus(user) != "konto":
-        return 0
-    from .models import Abwesenheit, Urlaubsantrag
+def _abwesenheit_tage_in_period(user, period, typ) -> int:
+    """Tage des Typs (z. B. 'Urlaub'/'Krank') im Zeitraum laut Arbeitsplan (nur Abwesenheiten)."""
+    from .models import Abwesenheit
 
     s, e = period_bounds(period)
     sd, ed = s.date(), (e - timedelta(days=1)).date()
     plan = user_plan_days(user)
     days = set()
-    for a in Abwesenheit.query.filter_by(user_id=user.id, typ="Urlaub").filter(
+    for a in Abwesenheit.query.filter_by(user_id=user.id, typ=typ).filter(
         Abwesenheit.datum >= sd, Abwesenheit.datum <= ed
     ):
         if a.datum.weekday() in plan:
             days.add(a.datum)
+    return len(days)
+
+
+def _antrag_tage_in_period(user, period) -> int:
+    """Genehmigte Urlaubsantrag-Tage im Zeitraum laut Arbeitsplan."""
+    from .models import Urlaubsantrag
+
+    s, e = period_bounds(period)
+    sd, ed = s.date(), (e - timedelta(days=1)).date()
+    plan = user_plan_days(user)
+    days = set()
     for ant in Urlaubsantrag.query.filter_by(user_id=user.id, status="genehmigt"):
         lo, hi = max(ant.von, sd), min(ant.bis, ed)
         d = lo
@@ -321,7 +326,61 @@ def urlaub_minuten_in_period(user, period) -> int:
             if d.weekday() in plan:
                 days.add(d)
             d += timedelta(days=1)
-    return len(days) * int(round((user.urlaub_stunden_pro_tag or 8) * 60))
+    return len(days)
+
+
+def urlaub_tage_in_period(user, period) -> int:
+    """Urlaubstage im Zeitraum (genehmigte Anträge + Abwesenheiten Typ Urlaub, Duplikate nur 1×)."""
+    from .models import Abwesenheit
+
+    s, e = period_bounds(period)
+    sd, ed = s.date(), (e - timedelta(days=1)).date()
+    plan = user_plan_days(user)
+    antrag_days = set()
+    for ant in __import__("app.models", fromlist=["Urlaubsantrag"]).Urlaubsantrag.query.filter_by(
+        user_id=user.id, status="genehmigt"
+    ):
+        lo, hi = max(ant.von, sd), min(ant.bis, ed)
+        d = lo
+        while d <= hi:
+            if d.weekday() in plan:
+                antrag_days.add(d)
+            d += timedelta(days=1)
+    abw_days = set()
+    for a in Abwesenheit.query.filter_by(user_id=user.id, typ="Urlaub").filter(
+        Abwesenheit.datum >= sd, Abwesenheit.datum <= ed
+    ):
+        if a.datum.weekday() in plan:
+            abw_days.add(a.datum)
+    return len(antrag_days | abw_days)
+
+
+def krank_tage_in_period(user, period) -> int:
+    """Krankheitstage im Zeitraum (Abwesenheiten Typ 'Krank', nur Plan-Tage)."""
+    return _abwesenheit_tage_in_period(user, period, "Krank")
+
+
+def neutral_minuten_in_period(user, period) -> int:
+    """Zeitkonto-neutrale Minuten (Urlaub + Krank) im Zeitraum.
+
+    Nur für Mitarbeiter im Urlaubsmodus 'konto' (Nicht-Minijobber). Admin-Override aus der
+    Lohnliste (urlaub_tage_override/krank_tage_override) schlägt die automatische Ermittlung.
+    """
+    if urlaub_modus(user) != "konto":
+        return 0
+    from .models import LohnlisteRow
+
+    row = LohnlisteRow.query.filter_by(period_id=period.id, user_id=user.id).first()
+    ut = row.urlaub_tage_override if (row and row.urlaub_tage_override is not None) else urlaub_tage_in_period(user, period)
+    kt = row.krank_tage_override if (row and row.krank_tage_override is not None) else krank_tage_in_period(user, period)
+    return int(round((ut + kt) * (user.urlaub_stunden_pro_tag or 8) * 60))
+
+
+def urlaub_minuten_in_period(user, period) -> int:
+    """Nur-Urlaub-Minuten (Anzeige) — zeitkonto-neutral, Modus 'konto'."""
+    if urlaub_modus(user) != "konto":
+        return 0
+    return urlaub_tage_in_period(user, period) * int(round((user.urlaub_stunden_pro_tag or 8) * 60))
 
 
 def monat_saldo_minuten(user, period) -> int:
@@ -331,7 +390,7 @@ def monat_saldo_minuten(user, period) -> int:
     (Soll-Stunden bzw. Minijobber-Cap). Urlaub wird wieder gutgeschrieben, damit
     Urlaubstage den Saldo nicht ins Minus ziehen.
     """
-    return ist_minuten(user.id, period) - auszahl_minuten(user, period) + urlaub_minuten_in_period(user, period)
+    return ist_minuten(user.id, period) - auszahl_minuten(user, period) + neutral_minuten_in_period(user, period)
 
 
 def saldo_minuten(user, period) -> int:

@@ -108,3 +108,22 @@ def test_migration_lohnliste(app):
     with app.app_context():
         tables = inspect(db.engine).get_table_names()
     assert "lohnliste" in tables
+
+
+def test_lohnliste_urlaub_krank_spalten_und_save(client, admin_user, worker, app):
+    from datetime import date
+    from app.models import Abwesenheit
+    with app.app_context():
+        db.session.add(Abrechnungszeitraum(jahr=2026, monat=9, status="offen", soll_stunden=160))
+        db.session.add(Abwesenheit(user_id=worker, datum=date(2026, 9, 7), typ="Krank", quelle="manuell"))
+        db.session.commit()
+    client.post("/login", data={"email": "admin@test.de", "password": "pw"})
+    body = client.get("/admin/lohnliste?jahr=2026&monat=9").get_data(as_text=True)
+    assert "Urlaub (Tage)" in body and "Krank (Tage)" in body and 'name="krank_2"' in body and 'value="1"' in body
+    client.post("/admin/lohnliste?jahr=2026&monat=9", data={
+        "action": "save", f"auszahl_{worker}": "160", f"urlaub_{worker}": "2", f"krank_{worker}": "", f"bem_{worker}": "",
+    }, follow_redirects=True)
+    with app.app_context():
+        from app.models import LohnlisteRow
+        row = LohnlisteRow.query.filter_by(user_id=worker).first()
+        assert row.urlaub_tage_override == 2.0 and row.krank_tage_override is None
