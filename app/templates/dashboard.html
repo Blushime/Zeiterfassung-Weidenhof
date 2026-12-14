@@ -2,6 +2,12 @@
 {% block title %}Dashboard — Zeiterfassung{% endblock %}
 {% block content %}
 <h1>Hallo {{ current_user.name }}</h1>
+<p>
+  <a class="btn small" href="{{ url_for('main.dashboard', jahr=(period.jahr if period.monat > 1 else period.jahr - 1), monat=(period.monat - 1 if period.monat > 1 else 12)) }}">&larr; Vormonat</a>
+  <a class="btn small" href="{{ url_for('main.dashboard') }}">Letzter Monat (Standard)</a>
+  <a class="btn small" href="{{ url_for('main.dashboard', jahr=(period.jahr if period.monat < 12 else period.jahr + 1), monat=(period.monat + 1 if period.monat < 12 else 1)) }}">Nächster Monat &rarr;</a>
+  <span class="muted">Stand: <strong>{{ period.name }}</strong></span>
+</p>
 
 <div class="cards">
   <div class="card">
