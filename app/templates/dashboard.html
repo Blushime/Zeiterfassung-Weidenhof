@@ -17,12 +17,14 @@
     <p>{{ fmt_hhmm(ausz) }} <span class="muted">Ausgezahlt</span></p>
     <p class="big {{ 'neg' if saldo < 0 else 'pos' }}">{{ fmt_hhmm(saldo) }} <span class="muted">Zeitkonto gesamt (inkl. Vortrag)</span></p>
   </div>
+  {% if show_urlaub %}
   <div class="card">
     <h2>Urlaub {{ konto.jahr }}</h2>
     <p class="big">{{ konto.rest }} <span class="muted">Resturlaub (Tage)</span></p>
     <p>{{ konto.genommen }} genommen von {{ konto.anspruch }} <span class="muted">Tagen</span></p>
     <p><a class="btn" href="{{ url_for('main.urlaub') }}">Urlaub beantragen</a></p>
   </div>
+  {% endif %}
   <div class="card">
     <h2>Monatsbericht</h2>
     <p class="muted">Dein Bericht für {{ period.name }} als PDF (Buchungen, Zeitkonto, Abwesenheiten, Urlaub).</p>

@@ -49,3 +49,25 @@ def test_kategorie_nur_fuer_admin_sichtbar(client, admin_user, worker, app):
     with app.app_context():
         e = TimeEntry.query.filter_by(user_id=admin_user, start=datetime(2026, 9, 3, 8, 0)).first()
         assert e is not None and e.kategorie == "Projekt Y"
+
+
+def test_minijobber_sehen_urlaub_kachel_nicht(client, worker, app):
+    """Urlaubsmodus 'auszahlung' (Zwölftel/Minijobber): Urlaub-Kachel auf dem Dashboard ausgeblendet."""
+    from app.models import User
+    with app.app_context():
+        u = db.session.get(User, worker)
+        u.urlaub_modus = "auszahlung"
+        db.session.commit()
+    client.post("/login", data={"email": "max@test.de", "password": "pw"})
+    body = client.get("/").get_data(as_text=True)
+    assert "Resturlaub" not in body and "Urlaub beantragen" not in body
+    # Modus "konto" -> Kachel da (neu einloggen, damit current_user frisch geladen wird)
+    with app.app_context():
+        u = db.session.get(User, worker)
+        u.urlaub_modus = "konto"
+        db.session.commit()
+        db.session.remove()
+    client.get("/logout")
+    client.post("/login", data={"email": "max@test.de", "password": "pw"})
+    body = client.get("/").get_data(as_text=True)
+    assert "Resturlaub" in body

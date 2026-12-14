@@ -21,6 +21,7 @@ from .utils import (
     plan_days_between,
     saldo_minuten,
     soll_minuten,
+    urlaub_modus,
     urlaubskonto,
 )
 
@@ -81,6 +82,8 @@ def dashboard():
         fmt_hhmm=fmt_hhmm,
         now=now,
         show_details=current_user.is_chef,
+        # Minijobber (Urlaubsmodus "Auszahlung" = Zwölftel) sehen die Urlaub-Kachel nicht
+        show_urlaub=urlaub_modus(current_user) != "auszahlung",
     )
 
 
