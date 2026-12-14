@@ -27,6 +27,8 @@ class User(UserMixin, db.Model):
     hat_soll = db.Column(db.Boolean, nullable=False, default=True, server_default=db.text("1"))  # False = z. B. Minijobber: kein Soll
     # Arbeitsplan: kommaseparierte Wochentage (0=Mo .. 6=So), z. B. "0,1,2,3,4"; leer = Mo-Fr
     arbeitsplan = db.Column(db.Text, nullable=False, default="0,1,2,3,4", server_default="0,1,2,3,4")
+    # Zeitkonto: Anfangsbestand (Gleitzeit-Vortrag) in Minuten, auch negativ möglich
+    anfangsbestand_minuten = db.Column(db.Integer, nullable=False, default=0, server_default=db.text("0"))
     aktiv = db.Column(db.Boolean, nullable=False, default=True)
     # JSON-Overrides für Berechtigungen, z. B. {"timer": "0", "manual": "1"} — leer = globale Einstellung
     perm_overrides = db.Column(db.Text, nullable=True)

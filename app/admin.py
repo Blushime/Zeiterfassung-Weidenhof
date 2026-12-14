@@ -33,6 +33,7 @@ from .utils import (
     get_or_create_period,
     ist_minuten,
     minijob_params,
+    monat_saldo_minuten,
     parse_time,
     permission_enabled,
     period_bounds,
@@ -109,6 +110,15 @@ def _fill_user_from_form(user):
     # Arbeitsplan: Wochentage als Checkboxen (0=Mo .. 6=So); leer = Mo-Fr (Default)
     plan = sorted({int(x) for x in request.form.getlist("plan") if x.strip().isdigit()})
     user.arbeitsplan = ",".join(str(d) for d in plan) if plan else "0,1,2,3,4"
+    # Zeitkonto-Anfangsbestand (Stunden, auch negativ) -> Minuten
+    raw_ab = (request.form.get("anfangsbestand") or "").strip()
+    if raw_ab:
+        try:
+            user.anfangsbestand_minuten = int(round(float(raw_ab.replace(",", ".")) * 60))
+        except ValueError:
+            pass
+    else:
+        user.anfangsbestand_minuten = 0
     user.aktiv = request.form.get("aktiv") == "1"
     # Berechtigungs-Overrides pro Mitarbeiter ("" = globale Einstellung aus den Settings)
     overrides = {}
@@ -185,6 +195,54 @@ def user_toggle(user_id):
 
 # ---------- Abrechnungszeiträume ----------
 
+# ---------- Zeitkonto (pro Mitarbeiter, mit Anfangsbestand) ----------
+
+@bp.route("/zeitkonto")
+@login_required
+@chef_required
+def zeitkonto():
+    users = User.query.filter_by(aktiv=True).order_by(User.name).all()
+    uid = request.args.get("user_id", type=int) or (users[0].id if users else None)
+    user = db.session.get(User, uid) if uid else None
+    rows = []
+    gesamt = 0
+    if user:
+        periods = Abrechnungszeitraum.query.order_by(Abrechnungszeitraum.jahr, Abrechnungszeitraum.monat).all()
+        for p in periods:
+            rows.append(
+                dict(
+                    period=p,
+                    ist=ist_minuten(user.id, p),
+                    soll=soll_minuten(user, p),
+                    ausz=auszahl_minuten(user, p),
+                    delta=monat_saldo_minuten(user, p),
+                )
+            )
+        gesamt = saldo_minuten(user, periods[-1]) if periods else (user.anfangsbestand_minuten or 0)
+    return render_template(
+        "admin/zeitkonto.html", users=users, user=user, rows=rows, gesamt=gesamt, fmt_hhmm=fmt_hhmm
+    )
+
+
+@bp.route("/zeitkonto/<int:uid>/anfangsbestand", methods=["POST"])
+@login_required
+@chef_required
+def zeitkonto_anfangsbestand(uid):
+    user = db.session.get(User, uid)
+    if user is None:
+        abort(404)
+    raw = (request.form.get("anfangsbestand") or "").strip()
+    try:
+        h = float(raw.replace(",", ".")) if raw else 0.0
+        user.anfangsbestand_minuten = int(round(h * 60))
+    except ValueError:
+        flash("Ungültiger Anfangsbestand (Stunden, z. B. -12,5).", "danger")
+        return redirect(url_for("admin.zeitkonto", user_id=uid))
+    db.session.commit()
+    flash(f"Anfangsbestand für {user.name} gespeichert: {fmt_hhmm(user.anfangsbestand_minuten)} h.", "success")
+    return redirect(url_for("admin.zeitkonto", user_id=uid))
+
+
 # ---------- Admin-Dashboard: Übersicht aller Mitarbeiter ----------
 
 @bp.route("/dashboard")
@@ -207,6 +265,7 @@ def dashboard():
                 soll=soll,
                 ausz=ausz,
                 saldo=ist - max(soll, ausz),
+                zeitkonto=saldo_minuten(u, period),
                 rest=urlaubskonto(u, now.year)["rest"],
                 offene=Urlaubsantrag.query.filter_by(user_id=u.id, status="beantragt").count(),
             )
@@ -521,9 +580,21 @@ def mitarbeiter_detail(user_id):
     antraege = (
         Urlaubsantrag.query.filter_by(user_id=user.id).order_by(Urlaubsantrag.von.desc()).limit(20).all()
     )
+    all_users = User.query.filter_by(aktiv=True).order_by(User.name).all()
+    zk_rows = []
+    for p in Abrechnungszeitraum.query.order_by(Abrechnungszeitraum.jahr, Abrechnungszeitraum.monat).all():
+        zk_rows.append(dict(
+            period=p, ist=ist_minuten(user.id, p), soll=soll_minuten(user, p),
+            ausz=auszahl_minuten(user, p), delta=monat_saldo_minuten(user, p),
+        ))
     return render_template(
         "admin/mitarbeiter_detail.html",
         user=user,
+        all_users=all_users,
+        zk_rows=zk_rows,
+        zk_gesamt=saldo_minuten(user, period),
+        anfang=user.anfangsbestand_minuten or 0,
+        monat_delta=ist - max(soll, auszahl_minuten(user, period)),
         period=period,
         entries=entries,
         absenzen=absenzen,

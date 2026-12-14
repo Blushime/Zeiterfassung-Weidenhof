@@ -2,6 +2,15 @@
 {% block title %}Stände: {{ user.name }} — Admin{% endblock %}
 {% block content %}
 <h1>Stände: {{ user.name }}</h1>
+<form method="get" class="inline-form" style="margin-bottom:.8rem">
+  <label>Mitarbeiter wechseln
+    <select name="user_id" onchange="window.location='{{ url_for('admin.mitarbeiter_detail', user_id=0) }}'.replace('/0', '/' + this.value)">
+      {% for u in all_users %}
+      <option value="{{ u.id }}" {% if u.id == user.id %}selected{% endif %}>{{ u.name }}</option>
+      {% endfor %}
+    </select></label>
+  <noscript><button class="btn small">Anzeigen</button></noscript>
+</form>
 <p class="muted">
   {{ user.email }} | Personalnummer: {{ user.personalnummer or '—' }} | Rolle: {{ user.role }} |
   Abteilung: {{ user.department or '—' }} | Soll: {% if not user.hat_soll %}kein Soll (Saldo = Ist){% elif user.soll_stunden_monat is not none %}{{ user.soll_stunden_monat }} h/Monat (individuell){% else %}{{ period.soll_stunden or '—' }} h/Monat (vom Zeitraum){% endif %} |
@@ -22,7 +31,10 @@
     <p class="big">{{ fmt_hhmm(ist) }} <span class="muted">Ist</span></p>
     <p>{{ fmt_hhmm(soll) }} <span class="muted">Soll</span></p>
     <p>{{ fmt_hhmm(ausz) }} <span class="muted">Ausgezahlt</span></p>
-    <p class="big {{ 'neg' if saldo < 0 else 'pos' }}">{{ fmt_hhmm(saldo) }} <span class="muted">Saldo / Gleitzeit</span></p>
+    <p>{{ fmt_hhmm(anfang) }} <span class="muted">Anfangsbestand</span></p>
+    <p class="big {{ 'neg' if saldo < 0 else 'pos' }}">{{ fmt_hhmm(saldo) }} <span class="muted">Zeitkonto gesamt (inkl. Vortrag)</span></p>
+    <p class="muted">Monat {{ period.name }}: {{ fmt_hhmm(monat_delta) }} h</p>
+    <p><a class="btn small" href="{{ url_for('admin.zeitkonto', user_id=user.id) }}">Zeitkonto-Detail mit Anfangsbestand bearbeiten</a></p>
   </div>
   <div class="card">
     <h2>Urlaub {{ konto.jahr }}</h2>

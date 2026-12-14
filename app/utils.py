@@ -247,14 +247,27 @@ def auszahl_default_minuten(user, period, ist_min) -> int:
     return soll
 
 
-def saldo_minuten(user, period) -> int:
-    """Zeitkonto-Saldo = Ist - max(Soll, Ausgezahlt).
+def monat_saldo_minuten(user, period) -> int:
+    """Monats-Bewegung des Zeitkontos = Ist - max(Soll, Ausgezahlt).
 
     Ohne Lohnlisten-Eintrag (Ausgezahlt=0) bleibt es Ist - Soll.
     Auszahlung über das Soll hinaus (bzw. beim Minijobber generell) mindert den Saldo.
     """
     ist = ist_minuten(user.id, period)
     return ist - max(soll_minuten(user, period), auszahl_minuten(user, period))
+
+
+def saldo_minuten(user, period) -> int:
+    """Zeitkonto-Saldo (kumuliert) bis inkl. gewähltem Zeitraum:
+    Anfangsbestand des Mitarbeiters + Summe aller Monats-Salden bis dahin."""
+    total = getattr(user, "anfangsbestand_minuten", 0) or 0
+    q = Abrechnungszeitraum.query.filter(
+        (Abrechnungszeitraum.jahr < period.jahr)
+        | ((Abrechnungszeitraum.jahr == period.jahr) & (Abrechnungszeitraum.monat <= period.monat))
+    ).all()
+    for p in q:
+        total += monat_saldo_minuten(user, p)
+    return total
 
 
 def urlaub_modus(user):

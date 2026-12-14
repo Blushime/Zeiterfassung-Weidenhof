@@ -10,7 +10,7 @@
   | <a class="btn" href="{{ url_for('admin.import_upload') }}">📥 Stempeluhr-Import</a>
 </p>
 <table>
-  <thead><tr><th>Mitarbeiter</th><th>Abteilung</th><th>Ist</th><th>Soll</th><th>Ausgezahlt</th><th>Saldo</th><th>Resturlaub</th><th>Offene Anträge</th><th></th></tr></thead>
+  <thead><tr><th>Mitarbeiter</th><th>Abteilung</th><th>Ist</th><th>Soll</th><th>Ausgezahlt</th><th>Saldo (Monat)</th><th>Zeitkonto gesamt</th><th>Resturlaub</th><th>Offene Anträge</th><th></th></tr></thead>
   <tbody>
   {% for r in rows %}
     <tr>
@@ -20,6 +20,7 @@
       <td>{{ fmt_hhmm(r.soll) }}</td>
       <td>{{ fmt_hhmm(r.ausz) }}</td>
       <td class="{{ 'neg' if r.saldo < 0 else 'pos' }}">{{ fmt_hhmm(r.saldo) }}</td>
+      <td class="{{ 'neg' if r.zeitkonto < 0 else 'pos' }}"><strong>{{ fmt_hhmm(r.zeitkonto) }}</strong></td>
       <td>{{ r.rest }}</td>
       <td>{% if r.offene %}<span class="badge beantragt">{{ r.offene }}</span>{% else %}—{% endif %}</td>
       <td>
@@ -28,7 +29,7 @@
       </td>
     </tr>
   {% else %}
-    <tr><td colspan="9" class="muted">Keine aktiven Mitarbeiter.</td></tr>
+    <tr><td colspan="10" class="muted">Keine aktiven Mitarbeiter.</td></tr>
   {% endfor %}
   </tbody>
 </table>

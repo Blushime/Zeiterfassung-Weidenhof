@@ -1,0 +1,75 @@
+from datetime import datetime
+
+from app.extensions import db
+from app.models import Abrechnungszeitraum, TimeEntry, User
+from app.utils import monat_saldo_minuten, saldo_minuten
+
+
+def _period(app, jahr, monat, soll=None, status="offen"):
+    with app.app_context():
+        p = Abrechnungszeitraum.query.filter_by(jahr=jahr, monat=monat).first()
+        if p is None:
+            p = Abrechnungszeitraum(jahr=jahr, monat=monat, status=status, soll_stunden=soll)
+            db.session.add(p)
+        else:
+            p.soll_stunden = soll
+            p.status = status
+        db.session.commit()
+
+
+def _entry(app, worker, jahr, monat, dauer):
+    with app.app_context():
+        db.session.add(TimeEntry(user_id=worker, start=datetime(jahr, monat, 2, 8, 0),
+                                 ende=datetime(jahr, monat, 2, 8, 0).replace(hour=16),
+                                 dauer_minuten=dauer, kategorie="Allgemein", quelle="manuell"))
+        db.session.commit()
+
+
+def test_anfangsbestand_beeinflusst_saldo(app, worker):
+    _period(app, 2026, 9, soll=160.0)
+    _entry(app, worker, 2026, 9, dauer=9600)  # Ist = 160 h = Soll -> Monat 0
+    with app.app_context():
+        u = db.session.get(User, worker)
+        u.anfangsbestand_minuten = -600  # -10 h Vortrag
+        db.session.commit()
+        db.session.refresh(u)
+        p = Abrechnungszeitraum.query.filter_by(jahr=2026, monat=9).first()
+        assert monat_saldo_minuten(u, p) == 0
+        assert saldo_minuten(u, p) == -600  # kumuliert inkl. Anfangsbestand
+
+
+def test_saldo_kumuliert_ueber_monate(app, worker):
+    _period(app, 2026, 8, soll=160.0)
+    _period(app, 2026, 9, soll=160.0)
+    _entry(app, worker, 2026, 8, dauer=9600 + 600)   # Aug: +10 h
+    _entry(app, worker, 2026, 9, dauer=9600 - 1200)   # Sep: -20 h
+    with app.app_context():
+        u = db.session.get(User, worker)
+        p9 = Abrechnungszeitraum.query.filter_by(jahr=2026, monat=9).first()
+        assert saldo_minuten(u, p9) == 600 - 1200  # kumuliert Aug+Sep
+
+
+def test_zeitkonto_seite_und_anfangsbestand_route(client, admin_user, worker, app):
+    _period(app, 2026, 9, soll=160.0)
+    client.post("/login", data={"email": "admin@test.de", "password": "pw"})
+    r = client.get("/admin/zeitkonto")
+    assert r.status_code == 200 and "Zeitkonto" in r.get_data(as_text=True)
+    r = client.get(f"/admin/zeitkonto?user_id={worker}")
+    assert r.status_code == 200 and "Max Mustermann" in r.get_data(as_text=True)
+    # Anfangsbestand setzen (negativ)
+    client.post(f"/admin/zeitkonto/{worker}/anfangsbestand", data={"anfangsbestand": "-12,5"}, follow_redirects=True)
+    with app.app_context():
+        u = db.session.get(User, worker)
+        assert u.anfangsbestand_minuten == -750
+        p = Abrechnungszeitraum.query.filter_by(jahr=2026, monat=9).first()
+        # kumuliert = Anfangsbestand + Monats-Saldo (hier: Ist 0 - Soll 160 h)
+        assert saldo_minuten(u, p) == -750 + monat_saldo_minuten(u, p) == -750 - 9600
+    # Mitarbeiter-Formular enthält das Feld
+    r = client.get(f"/admin/users/{worker}/edit")
+    assert r.status_code == 200 and 'name="anfangsbestand"' in r.get_data(as_text=True)
+
+
+def test_worker_403_zeitkonto(client, worker, app):
+    client.post("/login", data={"email": "max@test.de", "password": "pw"})
+    assert client.get("/admin/zeitkonto").status_code == 403
+    assert client.post(f"/admin/zeitkonto/{worker}/anfangsbestand", data={"anfangsbestand": "5"}).status_code == 403

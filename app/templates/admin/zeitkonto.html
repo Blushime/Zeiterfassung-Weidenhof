@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}Zeitkonto — Admin{% endblock %}
+{% block content %}
+<h1>Zeitkonto</h1>
+<form method="get" class="inline-form card">
+  <label>Mitarbeiter
+    <select name="user_id" onchange="this.form.submit()">
+      {% for u in users %}
+      <option value="{{ u.id }}" {% if user and user.id == u.id %}selected{% endif %}>{{ u.name }}</option>
+      {% endfor %}
+    </select></label>
+  <noscript><button class="btn">Anzeigen</button></noscript>
+  {% if user %}
+  <a class="btn" href="{{ url_for('admin.mitarbeiter_detail', user_id=user.id) }}">Zu den Ständen</a>
+  {% endif %}
+</form>
+
+{% if user %}
+<div class="cards">
+  <div class="card">
+    <h2>Anfangsbestand (Vortrag)</h2>
+    <form method="post" action="{{ url_for('admin.zeitkonto_anfangsbestand', uid=user.id) }}" class="inline-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label>Anfangsbestand (Stunden, auch negativ)
+        <input type="number" step="0.25" name="anfangsbestand" value="{{ '%.2f'|format((user.anfangsbestand_minuten or 0)/60) }}" style="width:110px"></label>
+      <button class="btn primary">Speichern</button>
+    </form>
+  </div>
+  <div class="card">
+    <h2>Zeitkonto gesamt</h2>
+    <p class="big {{ 'neg' if gesamt < 0 else 'pos' }}">{{ fmt_hhmm(gesamt) }} h</p>
+    <p class="muted">Anfangsbestand + Summe aller Monats-Salden</p>
+  </div>
+</div>
+
+<h2>Monatsbewegungen — {{ user.name }}</h2>
+<table>
+  <thead><tr><th>Zeitraum</th><th>Ist</th><th>Soll</th><th>Ausgezahlt</th><th>Monats-Saldo</th></tr></thead>
+  <tbody>
+  {% for r in rows %}
+    <tr>
+      <td>{{ r.period.name }}</td>
+      <td>{{ fmt_hhmm(r.ist) }}</td>
+      <td>{{ fmt_hhmm(r.soll) }}</td>
+      <td>{{ fmt_hhmm(r.ausz) }}</td>
+      <td class="{{ 'neg' if r.delta < 0 else 'pos' }}">{{ fmt_hhmm(r.delta) }}</td>
+    </tr>
+  {% else %}
+    <tr><td colspan="5" class="muted">Noch keine Zeiträume.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+{% endblock %}
