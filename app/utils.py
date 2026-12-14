@@ -232,6 +232,25 @@ def auto_pause_minuten(dauer_brutto_min: int) -> int:
     return 0
 
 
+def recalc_pausen_stempeluhr() -> int:
+    """Wendet die ArbZG-Pausenregel rückwirkend auf ALLE bestehenden Stempeluhr-Buchungen an
+    (auch Vormonate, die vor Einführung der Regel importiert wurden).
+    Brutto = ende - start, Pause = auto_pause_minuten(brutto), dauer = brutto - pause.
+    Liefert die Anzahl der geänderten Buchungen. Idempotent."""
+    from .models import TimeEntry
+
+    changed = 0
+    for e in TimeEntry.query.filter_by(quelle="stempeluhr").filter(TimeEntry.ende.isnot(None)).all():
+        gross = int((e.ende - e.start).total_seconds() // 60)
+        pause = auto_pause_minuten(gross)
+        netto = max(0, gross - pause)
+        if (e.pause_minuten or 0) != pause or (e.dauer_minuten or 0) != netto:
+            e.pause_minuten = pause
+            e.dauer_minuten = netto
+            changed += 1
+    return changed
+
+
 def auszahl_minuten(user, period) -> int:
     """Ausgezahlte Stunden (Lohnliste) dieses Zeitraums in Minuten; 0 wenn kein Eintrag."""
     from .models import LohnlisteRow

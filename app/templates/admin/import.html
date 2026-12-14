@@ -12,7 +12,20 @@
   </form>
   <p class="muted">Erwartetes Blatt: <code>Zeitbericht</code>. Mitarbeiter werden über
     <code>Zweite Mitarbeiternr.</code> (Personalnummer) oder über den Namen zugeordnet.
-    Doppeltes Hochladen derselben Datei importiert nichts doppelt.</p>
+    Doppeltes Hochladen derselben Datei importiert nichts doppelt.
+    Unbekannte Mitarbeiter werden automatisch angelegt. Pausen nach ArbZG (>6 h → 30 Min, >9 h → 45 Min) werden automatisch abgezogen.</p>
+</div>
+
+<div class="card">
+  <h2>Pausenregelung rückwirkend anwenden (Vormonate)</h2>
+  <p class="muted">Berechnet die ArbZG-Pausen für <strong>alle bereits importierten</strong> Stempeluhr-Buchungen neu
+    (Brutto aus Kommen/Gehen) — z. B. für Monate, die vor Einführung der Regel importiert wurden.
+    Ist, Zeitkonto, Lohnliste und PDF aktualisieren sich automatisch.</p>
+  <form method="post" action="{{ url_for('admin.pausen_neuberechnen') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button type="submit" class="btn" data-confirm="Pausenregelung jetzt auf alle bestehenden Importe anwenden?">⚙️ Pausen für alle Importe neu berechnen</button>
+  </form>
+  <p class="muted">Alternativ im Terminal: <code>flask --app run.py pausen-neuberechnen</code></p>
 </div>
 
 <h2>Import-Verlauf</h2>
