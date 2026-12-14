@@ -252,11 +252,15 @@ def recalc_pausen_stempeluhr() -> int:
 
 
 def auszahl_minuten(user, period) -> int:
-    """Ausgezahlte Stunden (Lohnliste) dieses Zeitraums in Minuten; 0 wenn kein Eintrag."""
+    """Ausgezahlte Stunden (Lohnliste) dieses Zeitraums in Minuten.
+    Existiert ein Lohnlisten-Eintrag, gilt exakt dieser Wert (auch 0 = nichts ausgezahlt).
+    Ohne Eintrag greift der Default: Soll-Stunden (bzw. Minijobber: 1:20 gedeckelt auf die Grenze)."""
     from .models import LohnlisteRow
 
     row = LohnlisteRow.query.filter_by(period_id=period.id, user_id=user.id).first()
-    return int(round((row.auszahl_stunden or 0) * 60)) if row else 0
+    if row is not None:
+        return int(round((row.auszahl_stunden or 0) * 60))
+    return auszahl_default_minuten(user, period, ist_minuten(user.id, period))
 
 
 def minijob_params():
@@ -292,13 +296,13 @@ def auszahl_default_minuten(user, period, ist_min) -> int:
 
 
 def monat_saldo_minuten(user, period) -> int:
-    """Monats-Bewegung des Zeitkontos = Ist - max(Soll, Ausgezahlt).
+    """Monats-Bewegung des Zeitkontos = Ist - Ausgezahlt.
 
-    Ohne Lohnlisten-Eintrag (Ausgezahlt=0) bleibt es Ist - Soll.
-    Auszahlung über das Soll hinaus (bzw. beim Minijobber generell) mindert den Saldo.
+    Ausgezahlt = Lohnlisten-Eintrag (auch explizit 0 -> Saldo = Ist), sonst Default
+    (Soll-Stunden bzw. Minijobber-Cap). Damit landet z. B. beim Minijobber alles über
+    der Minijob-Grenze automatisch als Überstunden im Zeitkonto.
     """
-    ist = ist_minuten(user.id, period)
-    return ist - max(soll_minuten(user, period), auszahl_minuten(user, period))
+    return ist_minuten(user.id, period) - auszahl_minuten(user, period)
 
 
 def saldo_minuten(user, period) -> int:
