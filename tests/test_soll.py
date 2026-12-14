@@ -40,7 +40,14 @@ def test_minijobber_kein_soll_saldo_ist_ist(app, worker):
         db.session.refresh(u)
         p = Abrechnungszeitraum.query.filter_by(jahr=2026, monat=9).first()
         assert soll_minuten(u, p) == 0
-        assert saldo_minuten(u, p) == ist_minuten(worker, p) == 480
+        # Minijobber ohne Lohnlisten-Eintrag: Default = min(Ist, Minijob-Cap 27,8h) -> 8h < Cap -> Saldo = Ist - Ist = 0
+        assert ist_minuten(worker, p) == 480
+        assert saldo_minuten(u, p) == 0
+        # explizit 0 ausgezahlt -> Saldo = Ist
+        from app.models import LohnlisteRow
+        db.session.add(LohnlisteRow(period_id=p.id, user_id=worker, auszahl_stunden=0.0))
+        db.session.commit()
+        assert saldo_minuten(u, p) == 480
 
 
 def test_fallback_legacy_woechentlich(app, worker):

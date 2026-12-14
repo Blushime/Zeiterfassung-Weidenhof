@@ -28,7 +28,13 @@ def test_minijobber_default_1_20_mit_grenze(app, worker):
         assert ist == 2400
         default = auszahl_default_minuten(u, p, ist)
         assert default == int(round(27.8 * 60))  # 556 EUR / 20 EUR = 27,8 h Cap
-        # ohne Lohnlisten-Eintrag: Saldo = Ist - max(Soll=0, Ausgezahlt=0) -> erst nach Defaults im Konto
+        # ohne Lohnlisten-Eintrag greift der Default (Cap): Saldo = Ist - Cap = Überstunden ins Zeitkonto
+        assert auszahl_minuten(u, p) == default
+        assert saldo_minuten(u, p) == 2400 - default
+        # expliziter Eintrag 0 -> Saldo = Ist (nichts ausgezahlt)
+        db.session.add(LohnlisteRow(period_id=p.id, user_id=worker, auszahl_stunden=0.0))
+        db.session.commit()
+        assert auszahl_minuten(u, p) == 0
         assert saldo_minuten(u, p) == 2400
 
 
