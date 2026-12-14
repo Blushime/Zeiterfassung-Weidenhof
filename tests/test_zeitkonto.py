@@ -73,3 +73,24 @@ def test_worker_403_zeitkonto(client, worker, app):
     client.post("/login", data={"email": "max@test.de", "password": "pw"})
     assert client.get("/admin/zeitkonto").status_code == 403
     assert client.post(f"/admin/zeitkonto/{worker}/anfangsbestand", data={"anfangsbestand": "5"}).status_code == 403
+
+
+def test_dashboard_zeigt_vormonat(client, worker, app):
+    """Mitarbeiter-Dashboard (Startseite) zeigt standardmäßig den LETZTEN Monat."""
+    from datetime import date, datetime, timedelta
+    with app.app_context():
+        db.session.add(Abrechnungszeitraum(jahr=2026, monat=8, status="abgerechnet", soll_stunden=160))
+        db.session.add(Abrechnungszeitraum(jahr=2026, monat=9, status="offen", soll_stunden=160))
+        db.session.commit()
+    client.post("/login", data={"email": "max@test.de", "password": "pw"})
+    r = client.get("/")
+    assert r.status_code == 200
+    body = r.get_data(as_text=True)
+    now = datetime.now()
+    prev = date(now.year, now.month, 1) - timedelta(days=1)
+    assert f"Stand: <strong>{prev.year}-{prev.month:02d}</strong>" in body  # Default = Vormonat
+    # explizit anderer Monat wählbar
+    r = client.get("/")
+    assert r.status_code == 200
+    r = client.get("/?jahr=2026&monat=9")
+    assert "Stand: <strong>2026-09</strong>" in r.get_data(as_text=True)

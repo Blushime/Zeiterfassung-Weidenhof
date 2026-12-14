@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 from flask import Blueprint, Response, abort, flash, redirect, render_template, request, url_for
 from flask_login import current_user, login_required
@@ -42,7 +42,15 @@ def _absenzen_in_period(user_id, period):
 @login_required
 def dashboard():
     now = datetime.now()
-    period = get_or_create_period(now)
+    # Default: LETZTER Monat (Vormonat) — Mitarbeiter sehen auf der Startseite den Stand vom Vormonat.
+    # Über ?jahr=&monat= kann ein anderer Monat gewählt werden.
+    if request.args.get("jahr") and request.args.get("monat"):
+        jahr = request.args.get("jahr", type=int)
+        monat = request.args.get("monat", type=int)
+    else:
+        prev = date(now.year, now.month, 1) - timedelta(days=1)
+        jahr, monat = prev.year, prev.month
+    period = period_for(jahr, monat) or get_or_create_period(datetime(jahr, monat, 1))
     running = (
         TimeEntry.query.filter_by(user_id=current_user.id, ende=None)
         .order_by(TimeEntry.start.desc())
