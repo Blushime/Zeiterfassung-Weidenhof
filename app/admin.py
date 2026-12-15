@@ -215,12 +215,17 @@ def zeitkonto():
     if user:
         periods = Abrechnungszeitraum.query.order_by(Abrechnungszeitraum.jahr, Abrechnungszeitraum.monat).all()
         for p in periods:
+            ut = urlaub_tage_in_period(user, p)
+            kt = krank_tage_in_period(user, p)
+            std_tag = int(round(user.urlaub_stunden_pro_tag or 8))
             rows.append(
                 dict(
                     period=p,
                     ist=ist_minuten(user.id, p),
                     soll=soll_minuten(user, p),
                     ausz=auszahl_minuten(user, p),
+                    urlaub_h=ut * std_tag * 60,
+                    krank_h=kt * std_tag * 60,
                     delta=monat_saldo_minuten(user, p),
                 )
             )

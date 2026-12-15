@@ -34,8 +34,11 @@
 </div>
 
 <h2>Monatsbewegungen — {{ user.name }}</h2>
+<p class="muted">Urlaub/Krank sind <strong>zeitkonto-neutral</strong>: Sie werden dem Saldo wieder gutgeschrieben
+(Ist − Ausgezahlt + Urlaub/Krank), damit Urlaub und Krankheit die Gleitzeit nicht ins Minus ziehen —
+die Tage gelten als „wie gearbeitet". Nur im Urlaubsmodus „konto" (nicht bei Minijobber/Auszahlung).</p>
 <table>
-  <thead><tr><th>Zeitraum</th><th>Ist</th><th>Soll</th><th>Ausgezahlt</th><th>Monats-Saldo</th></tr></thead>
+  <thead><tr><th>Zeitraum</th><th>Ist</th><th>Soll</th><th>Ausgezahlt</th><th>Urlaub (h)</th><th>Krank (h)</th><th>Monats-Saldo</th></tr></thead>
   <tbody>
   {% for r in rows %}
     <tr>
@@ -43,10 +46,12 @@
       <td>{{ fmt_hhmm(r.ist) }}</td>
       <td>{{ fmt_hhmm(r.soll) }}</td>
       <td>{{ fmt_hhmm(r.ausz) }}</td>
+      <td>{{ fmt_hhmm(r.urlaub_h) }}</td>
+      <td>{{ fmt_hhmm(r.krank_h) }}</td>
       <td class="{{ 'neg' if r.delta < 0 else 'pos' }}">{{ fmt_hhmm(r.delta) }}</td>
     </tr>
   {% else %}
-    <tr><td colspan="5" class="muted">Noch keine Zeiträume.</td></tr>
+    <tr><td colspan="7" class="muted">Noch keine Zeiträume.</td></tr>
   {% endfor %}
   </tbody>
 </table>
