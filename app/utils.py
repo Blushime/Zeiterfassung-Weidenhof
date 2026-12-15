@@ -223,8 +223,15 @@ def soll_minuten(user, period) -> int:
 
 
 def auto_pause_minuten(dauer_brutto_min: int) -> int:
-    """Smarte Pausenregelung (ArbZG-orientiert), konfigurierbar in den Settings:
-    brutto > 9 h -> 45 Min, brutto > 6 h -> 30 Min, sonst 0. Deaktivierbar via pause_regel_aktiv=0."""
+    """Pausenregelung in 3 Phasen (brutto), konfigurierbar in den Settings:
+
+    - Phase 1: 6:00 < T <= 6:30 -> Minuten über 6 h werden abgezogen (6:02 -> 2, 6:17 -> 17, 6:30 -> 30)
+      (Obergrenze = pause_ab_6h_min, Default 30)
+    - Phase 2: 6:30 < T <= 9:30 -> keine Pause (3 h am Stück frei; Ende = pause_frei_bis_min, Default 570)
+    - Phase 3: T > 9:00 -> Überhang über 9 h, gedeckelt auf pause_ab_9h_min (Default 15)
+      (9:03 -> 3, 9:17 -> 15 = Cap)
+    - T <= 6:00 -> 0. Deaktivierbar via pause_regel_aktiv=0.
+    """
     s = Setting.query.filter_by(key="pause_regel_aktiv").first()
     if s is not None and s.value == "0":
         return 0
@@ -238,13 +245,17 @@ def auto_pause_minuten(dauer_brutto_min: int) -> int:
                 pass
         return default
 
-    ab6 = _num("pause_ab_6h_min", 30.0)
-    ab9 = _num("pause_ab_9h_min", 45.0)
-    if dauer_brutto_min > 9 * 60:
-        return int(ab9)
-    if dauer_brutto_min > 6 * 60:
-        return int(ab6)
-    return 0
+    ab6 = _num("pause_ab_6h_min", 30.0)      # Phase-1-Max (Minuten über 6 h)
+    frei_bis = _num("pause_frei_bis_min", 570.0)  # Phase-2-Ende (Minuten seit 0:00 = 9:30)
+    cap9 = _num("pause_ab_9h_min", 15.0)      # Phase-3-Cap (Minuten)
+    t = int(dauer_brutto_min)
+    if t <= 6 * 60:
+        return 0
+    if t <= 6 * 60 + int(ab6):
+        return t - 6 * 60
+    if t <= int(frei_bis):
+        return 0
+    return min(t - int(frei_bis), int(cap9))
 
 
 def recalc_pausen_stempeluhr() -> int:
