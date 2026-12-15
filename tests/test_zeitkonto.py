@@ -162,3 +162,23 @@ def test_krank_zeitkonto_und_lohnliste_override(app, worker, admin_user):
         u.urlaub_modus = "auszahlung"
         db.session.commit()
         assert neutral_minuten_in_period(u, p) == 0
+
+
+def test_zeitkonto_seite_zeigt_urlaub_krank_spalten(client, admin_user, worker, app):
+    """Monatsbewegungen zeigen eigene Spalten für Urlaub- und Krank-Stunden."""
+    from datetime import date
+    from app.models import Abwesenheit, Urlaubsantrag
+    with app.app_context():
+        p = Abrechnungszeitraum.query.filter_by(jahr=2026, monat=9).first()
+        if p is None:
+            p = Abrechnungszeitraum(jahr=2026, monat=9, status="offen", soll_stunden=160)
+            db.session.add(p)
+            db.session.commit()
+        db.session.add(Abwesenheit(user_id=worker, datum=date(2026, 9, 7), typ="Krank", quelle="manuell"))
+        db.session.add(Urlaubsantrag(user_id=worker, von=date(2026, 9, 8), bis=date(2026, 9, 8), tage=1, status="genehmigt"))
+        db.session.commit()
+    client.post("/login", data={"email": "admin@test.de", "password": "pw"})
+    body = client.get(f"/admin/zeitkonto?user_id={worker}").get_data(as_text=True)
+    assert "Urlaub (h)" in body and "Krank (h)" in body
+    assert "08:00" in body  # 1 Urlaubstag und 1 Kranktag à 8 h
+    assert "zeitkonto-neutral" in body
