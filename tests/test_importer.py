@@ -190,7 +190,7 @@ def test_pausen_recalc_route(client, admin_user, worker, app):
 
 
 def test_pausenregel_3phasen_exakt(app):
-    """3-Phasen-Regel exakt: 6:02->2, 6:17->17, 6:30->30, 6:31->0, 9:00->0, 9:03->3, 9:17->15 (Cap)."""
+    """3-Phasen-Regel exakt: 6:02->2, 6:17->17, 6:30->30, 6:31->0, 9:30->0, 9:31->1, 9:45->15 (Cap)."""
     from app.utils import auto_pause_minuten
     with app.app_context():
         f = auto_pause_minuten
@@ -201,7 +201,7 @@ def test_pausenregel_3phasen_exakt(app):
         assert f(6 * 60 + 30) == 30
         assert f(6 * 60 + 31) == 0      # Phase 2 beginnt
         assert f(8 * 60) == 0
-        assert f(9 * 60) == 0
-        assert f(9 * 60 + 3) == 3
-        assert f(9 * 60 + 17) == 15      # Cap 15
+        assert f(9 * 60 + 30) == 0        # 9:30 noch frei
+        assert f(9 * 60 + 31) == 1        # ab 9:31 Überhang
+        assert f(9 * 60 + 45) == 15       # Cap 15
         assert f(12 * 60) == 15
