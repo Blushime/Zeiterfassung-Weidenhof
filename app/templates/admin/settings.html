@@ -30,9 +30,11 @@
         <option value="1" {% if values.pause_regel_aktiv != '0' %}selected{% endif %}>ja (empfohlen)</option>
         <option value="0" {% if values.pause_regel_aktiv == '0' %}selected{% endif %}>nein (nur Pause aus Datei)</option>
       </select></label>
-    <label>Ab brutto &gt; 6 h automatisch abziehen (Minuten) <input type="number" name="pause_ab_6h_min" value="{{ values.pause_ab_6h_min or '30' }}"></label>
-    <label>Ab brutto &gt; 9 h automatisch abziehen (Minuten) <input type="number" name="pause_ab_9h_min" value="{{ values.pause_ab_9h_min or '45' }}"></label>
-    <p class="muted">Nur die automatische Regel wird angewendet — die „Pause"-Spalte der Stempeluhr-Datei wird ignoriert.</p>
+    <label>Phase 1: 6:00–6:30 — Minuten über 6 h abziehen bis max. (Minuten) <input type="number" name="pause_ab_6h_min" value="{{ values.pause_ab_6h_min or '30' }}"></label>
+    <label>Phase 2: ab 6:30 bis hier keine Pause (Minuten seit 0:00; 540 = 9:00) <input type="number" name="pause_frei_bis_min" value="{{ values.pause_frei_bis_min or '540' }}"></label>
+    <label>Phase 3: über 9:00 Überhang abziehen, gedeckelt auf max. (Minuten) <input type="number" name="pause_ab_9h_min" value="{{ values.pause_ab_9h_min or '15' }}"></label>
+    <p class="muted">Beispiel: 6:17 brutto → 17 Min Pause; 6:31–9:00 → keine; 9:03 → 3 Min; 9:17 → 15 Min (Cap).
+      Nur die automatische Regel wird angewendet — die „Pause"-Spalte der Stempeluhr-Datei wird ignoriert.</p>
     <label>Lohnarten-Mapping (JSON, z. B. <code>{"Allgemein": "1000", "Überstunden": "2010"}</code>)
       <textarea name="lohnarten_mapping" rows="4">{{ values.lohnarten_mapping or '{}' }}</textarea></label>
   </div>

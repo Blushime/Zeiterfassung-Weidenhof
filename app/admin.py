@@ -968,6 +968,7 @@ SETTING_KEYS = [
     "minijob_grenze",
     "pause_regel_aktiv",
     "pause_ab_6h_min",
+    "pause_frei_bis_min",
     "pause_ab_9h_min",
     "smtp_host",
     "smtp_port",
