@@ -101,6 +101,21 @@ def parse_hhmm(value):
         return None
 
 
+def parse_stunden(value):
+    """Stundenangabe parsen: 'HH:MM' (z. B. '160:30') ODER Dezimal ('160.5' / '160,5' / '160').
+    Liefert Stunden als float. ValueError bei ungültig."""
+    s = str(value).strip().replace(",", ".")
+    if not s:
+        raise ValueError("leer")
+    if ":" in s:
+        h, m = s.split(":", 1)
+        h, m = int(h), int(m)
+        if m < 0 or m > 59:
+            raise ValueError("Minuten 00-59")
+        return h + m / 60.0
+    return float(s)
+
+
 def fmt_hhmm(minuten):
     if minuten is None:
         return "00:00"

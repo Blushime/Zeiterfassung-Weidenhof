@@ -34,6 +34,7 @@ from .utils import (
     ist_minuten,
     minijob_params,
     monat_saldo_minuten,
+    parse_stunden,
     parse_time,
     permission_enabled,
     period_bounds,
@@ -313,9 +314,9 @@ def lohnliste():
                 raw = (request.form.get(f"auszahl_{u.id}") or "").strip()
                 if raw:
                     try:
-                        row.auszahl_stunden = float(raw.replace(",", "."))
+                        row.auszahl_stunden = parse_stunden(raw)  # akzeptiert HH:MM und Dezimal
                     except ValueError:
-                        flash(f"Ungültige Stundenzahl bei {u.name}.", "danger")
+                        flash(f"Ungültige Stundenzahl bei {u.name} (z. B. 160:30 oder 160,5).", "danger")
                         db.session.rollback()
                         return redirect(url_for("admin.lohnliste", jahr=jahr, monat=monat))
                 # Admin-Override neutrale Tage (Urlaub/Krank) — leer = automatisch
@@ -375,16 +376,23 @@ def lohnliste_export():
     if period is None:
         flash("Zeitraum existiert nicht.", "danger")
         return redirect(url_for("admin.lohnliste"))
+    # Export-Einheit: absolute Zahlen (Minuten, Default) oder Dezimalstunden — konfigurierbar in den Einstellungen
+    s = Setting.query.filter_by(key="datev_lohnliste_einheit").first()
+    einheit = (s.value if s and s.value else "minuten")
+    if einheit == "dezimalstunden":
+        header_wert, fmt_wert = "Auszahlungsstunden", lambda h: f"{h:.2f}".replace(".", ",")
+    else:
+        header_wert, fmt_wert = "Auszahlungsminuten", lambda h: str(int(round(h * 60)))  # absolute Zahl
     out = io.StringIO()
     w = csv.writer(out, delimiter=";")
-    w.writerow(["Personalnummer", "Name", "Jahr", "Monat", "Auszahlungsstunden", "Bemerkung"])
+    w.writerow(["Personalnummer", "Name", "Jahr", "Monat", header_wert, "Bemerkung"])
     for row in (
         LohnlisteRow.query.filter_by(period_id=period.id)
         .join(User, LohnlisteRow.user_id == User.id)
         .order_by(User.name)
         .all()
     ):
-        w.writerow([row.user.personalnummer or "", row.user.name, jahr, monat, f"{row.auszahl_stunden:.2f}".replace(".", ","), row.bemerkung or ""])
+        w.writerow([row.user.personalnummer or "", row.user.name, jahr, monat, fmt_wert(row.auszahl_stunden or 0), row.bemerkung or ""])
     resp = Response(out.getvalue(), mimetype="text/csv; charset=utf-8")
     resp.headers["Content-Disposition"] = f'attachment; filename="lohnliste_{jahr}-{monat:02d}.csv"'
     return resp
@@ -964,6 +972,7 @@ SETTING_KEYS = [
     "datev_lohnart_default",
     "datev_lohnart_urlaub_auszahlung",
     "lohnarten_mapping",
+    "datev_lohnliste_einheit",
     "minijob_stundensatz",
     "minijob_grenze",
     "pause_regel_aktiv",
