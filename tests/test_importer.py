@@ -131,8 +131,8 @@ def test_arbzg_pausenregel(app, admin_user, worker, tmp_path):
         batch = import_stempeluhr_xlsx(str(path), admin_user, filename=path.name)
         assert batch.importiert == 3 and batch.fehler == 0
         entries = TimeEntry.query.filter_by(user_id=worker).order_by(TimeEntry.start).all()
-        assert (entries[0].dauer_minuten, entries[0].pause_minuten) == (510, 0)    # 8,5h = Phase 2 (6:30-9:00) -> keine Pause
-        assert (entries[1].dauer_minuten, entries[1].pause_minuten) == (600 - 15, 15)  # 10h > 9:00 -> 15 min (Cap)
+        assert (entries[0].dauer_minuten, entries[0].pause_minuten) == (510 - 30, 30)  # 8,5h -> Cap 30
+        assert (entries[1].dauer_minuten, entries[1].pause_minuten) == (600 - 45, 45)  # 10h -> 45 min (gesamt Cap)
         assert (entries[2].dauer_minuten, entries[2].pause_minuten) == (300, 0)          # 5h -> keine
 
         # Regel deaktivierbar -> Datei-Pause auch nicht mehr relevant, keine Pause
@@ -163,17 +163,17 @@ def test_pausen_recalc_vormonate(app, admin_user, worker):
         db.session.commit()
         changed = recalc_pausen_stempeluhr()
         db.session.commit()
-        assert changed == 1  # nur 10h ändert sich (Phase 3: 15 Min); 8h ist Phase 2 -> 0, 5h -> 0
+        assert changed == 2  # 8h -> 30 Min, 10h -> 45 Min; 5h bleibt 0
         entries = TimeEntry.query.filter_by(user_id=worker).order_by(TimeEntry.start).all()
-        assert (entries[0].dauer_minuten, entries[0].pause_minuten) == (480, 0)      # 8h in 6:30-9:00 -> keine Pause
-        assert (entries[1].dauer_minuten, entries[1].pause_minuten) == (600 - 15, 15)  # 10h -> Cap 15
+        assert (entries[0].dauer_minuten, entries[0].pause_minuten) == (480 - 30, 30)  # 8h -> 30 Min
+        assert (entries[1].dauer_minuten, entries[1].pause_minuten) == (600 - 45, 45)  # 10h -> 45 Min
         assert (entries[2].dauer_minuten, entries[2].pause_minuten) == (300, 0)
         # idempotent
         assert recalc_pausen_stempeluhr() == 0
         # Regel aus -> Pause 0, volle Brutto-Dauer
         db.session.add(Setting(key="pause_regel_aktiv", value="0"))
         db.session.commit()
-        assert recalc_pausen_stempeluhr() == 1  # nur die 10h-Zeile (Pause 15 -> 0)
+        assert recalc_pausen_stempeluhr() == 2  # 8h und 10h (Pause -> 0)
         db.session.commit()
         entries = TimeEntry.query.filter_by(user_id=worker).order_by(TimeEntry.start).all()
         assert all(e.pause_minuten == 0 for e in entries) and entries[0].dauer_minuten == 480
@@ -190,7 +190,7 @@ def test_pausen_recalc_route(client, admin_user, worker, app):
 
 
 def test_pausenregel_3phasen_exakt(app):
-    """3-Phasen-Regel exakt: 6:02->2, 6:17->17, 6:30->30, 6:31->0, 9:30->0, 9:31->1, 9:45->15 (Cap)."""
+    """Pausenregel exakt (pro Buchung): 6:02->2, 6:17->17, 6:30->30, 7:51->30, 9:00->30, 9:03->33, 9:45->45 (Cap)."""
     from app.utils import auto_pause_minuten
     with app.app_context():
         f = auto_pause_minuten
@@ -199,9 +199,9 @@ def test_pausenregel_3phasen_exakt(app):
         assert f(6 * 60 + 2) == 2
         assert f(6 * 60 + 17) == 17
         assert f(6 * 60 + 30) == 30
-        assert f(6 * 60 + 31) == 0      # Phase 2 beginnt
-        assert f(8 * 60) == 0
-        assert f(9 * 60 + 30) == 0        # 9:30 noch frei
-        assert f(9 * 60 + 31) == 1        # ab 9:31 Überhang
-        assert f(9 * 60 + 45) == 15       # Cap 15
-        assert f(12 * 60) == 15
+        assert f(7 * 60 + 51) == 30     # 7:51 -> Cap 30
+        assert f(8 * 60 + 51) == 30
+        assert f(9 * 60) == 30
+        assert f(9 * 60 + 3) == 33      # ab 9:00 zusätzlich
+        assert f(9 * 60 + 45) == 45     # Cap gesamt 45
+        assert f(12 * 60) == 45
