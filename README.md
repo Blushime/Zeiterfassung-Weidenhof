@@ -16,7 +16,7 @@ Team-Zeiterfassung (Web-App) mit **Urlaubsverwaltung**, **Stempeluhr-Excel-Impor
   (Personalnummer) oder Name, Forward-Fill von Folgezeilen, Duplikatschutz (erneuter Import importiert nichts doppelt),
   Protokoll pro Zeile (ok / doppelt / Fehler / Abwesenheit / **neu angelegt**);
   **unbekannte Mitarbeiter werden automatisch neu angelegt** (Name, Personalnummer, Abteilung aus der Datei; Zufallspasswort — Admin kann es setzen);
-  **Pausenregelung in 3 Phasen (automatisch): 6:01–6:30 → Minuten über 6 h abziehen (6:17 → 17 Min, 6:30 → 30 Min); 6:31–9:30 → keine Pause; > 9:30 → Überhang, gedeckelt auf 15 Min (9:33 → 3, 9:45 → 15). Schwellen in Admin → Einstellungen
+  **Pausenregelung in 3 Phasen (automatisch): 6:01–6:30 → Minuten über 6 h abziehen (6:17 → 17 Min, 6:30 → 30 Min); Minuten über 6:00, gedeckelt auf 30 Min (6:02 → 2, 6:30 → 30, 7:51 → 30); ab 9:00 zusätzlich bis max. 15 Min (gesamt max. 45; 9:03 → 33, 9:45 → 45) — pro Buchung. Schwellen in Admin → Einstellungen
   (Netto-Dauer; `pause_minuten` wird mitgespeichert). Die „Pause"-Spalte der Datei wird **nicht** verwendet; Schwellen/Aktivierung in Admin → Einstellungen anpassbar; Migration `b78e37861a2e`;
   **Rückwirkend für Vormonate**: Admin → Stempeluhr-Import → „Pausen für alle Importe neu berechnen" (oder `flask --app run.py pausen-neuberechnen`) — berechnet Brutto aus Kommen/Gehen neu und wendet die Regel auf alle bestehenden Importe an (idempotent)
 - **Urlaub**: Antrag stellen (Arbeitstage Mo–Fr werden automatisch gezählt), Genehmigung/Ablehnung durch Chef,
