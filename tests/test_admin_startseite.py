@@ -91,3 +91,35 @@ def test_pause_spalte_nur_in_admin_ansicht(client, admin_user, worker, app):
     client.post("/login", data={"email": "max@test.de", "password": "pw"})
     body = client.get("/entries?jahr=2026&monat=10").get_data(as_text=True)
     assert "Pause" not in body
+
+
+def test_admin_entry_delete(client, admin_user, worker, app):
+    """Admin kann Zeiteinträge löschen; gesperrte Zeiträume geschützt; Mitarbeiter 403."""
+    from datetime import datetime
+    from app.models import Abrechnungszeitraum
+    with app.app_context():
+        db.session.add(Abrechnungszeitraum(jahr=2026, monat=9, status="offen", soll_stunden=160))
+        db.session.add(TimeEntry(user_id=worker, start=datetime(2026, 9, 1, 8, 0), ende=datetime(2026, 9, 1, 16, 0),
+                                 dauer_minuten=480, kategorie="Allgemein", quelle="manuell"))
+        db.session.commit()
+        eid = TimeEntry.query.filter_by(user_id=worker).first().id
+    client.post("/login", data={"email": "admin@test.de", "password": "pw"})
+    body = client.get("/admin/entries?jahr=2026&monat=9").get_data(as_text=True)
+    assert "Löschen" in body and f"/admin/entries/{eid}/delete" in body
+    client.post(f"/admin/entries/{eid}/delete", follow_redirects=True)
+    with app.app_context():
+        assert TimeEntry.query.filter_by(user_id=worker).count() == 0
+    # gesperrt -> löschen blockiert
+    with app.app_context():
+        db.session.add(Abrechnungszeitraum(jahr=2026, monat=10, status="gesperrt"))
+        db.session.add(TimeEntry(user_id=worker, start=datetime(2026, 10, 1, 8, 0), ende=datetime(2026, 10, 1, 12, 0),
+                                 dauer_minuten=240, kategorie="Allgemein", quelle="manuell"))
+        db.session.commit()
+        eid2 = TimeEntry.query.filter_by(user_id=worker).first().id
+    client.post(f"/admin/entries/{eid2}/delete", follow_redirects=True)
+    with app.app_context():
+        assert TimeEntry.query.filter_by(id=eid2).first() is not None  # nicht gelöscht
+    # Mitarbeiter: 403
+    client.get("/logout")
+    client.post("/login", data={"email": "max@test.de", "password": "pw"})
+    assert client.post(f"/admin/entries/{eid2}/delete").status_code == 403

@@ -50,7 +50,7 @@
 
 <h2>Zeitbuchungen {{ period.name }}</h2>
 <table>
-  <thead><tr><th>Datum</th><th>Von</th><th>Bis</th><th>Dauer (netto)</th><th>Pause</th><th>Kategorie</th><th>Quelle</th><th>Bemerkung</th></tr></thead>
+  <thead><tr><th>Datum</th><th>Von</th><th>Bis</th><th>Dauer (netto)</th><th>Pause</th><th>Kategorie</th><th>Quelle</th><th>Bemerkung</th><th></th></tr></thead>
   <tbody>
   {% for en in entries %}
     <tr>
@@ -62,9 +62,16 @@
       <td>{{ en.kategorie }}</td>
       <td>{{ en.quelle }}{% if en.origin %} ({{ en.origin }}){% endif %}</td>
       <td>{{ en.bemerkung or '' }}</td>
+      <td>
+        <a class="btn small" href="{{ url_for('admin.entry_edit', entry_id=en.id) }}">Bearbeiten</a>
+        <form method="post" action="{{ url_for('admin.entry_delete', entry_id=en.id) }}" style="display:inline">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button class="btn small danger" type="submit" data-confirm="Zeiteintrag {{ en.start.strftime('%d.%m.%Y %H:%M') }} wirklich löschen?">Löschen</button>
+        </form>
+      </td>
     </tr>
   {% else %}
-    <tr><td colspan="8" class="muted">Keine Buchungen in diesem Zeitraum.</td></tr>
+    <tr><td colspan="9" class="muted">Keine Buchungen in diesem Zeitraum.</td></tr>
   {% endfor %}
   </tbody>
 </table>

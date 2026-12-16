@@ -43,6 +43,7 @@ Team-Zeiterfassung (Web-App) mit **Urlaubsverwaltung**, **Stempeluhr-Excel-Impor
   Importierte Stempeluhr-Abwesenheiten bleiben sichtbar (Quelle „stempeluhr" vs. „manuell")
 - **Arbeitsplan pro Mitarbeiter**: Wochentage (Mo–So) als Checkboxen am Mitarbeiter — Urlaubs- und Krankheitstage zählen nur an diesen Tagen
 - **Einstellungen pro Mitarbeiter** übersichtlich gegliedert (Stammdaten / Urlaub / Arbeitszeit & Arbeitsplan / Berechtigungen)
+- **Admin kann Zeiteinträge bearbeiten UND löschen** (Admin → Buchungen / Stände; gesperrte/abgerechnete Zeiträume geschützt)
 - **Admin-Sicht auf Mitarbeiter**: Admin/Chef sieht pro Mitarbeiter unter „Stände" alles, was der Mitarbeiter selbst sieht
   (Zeitkonto Ist/Soll/Saldo, Buchungen, Abwesenheiten, Urlaubskonto/Anträge, PDF-Link) — und kann in der Buchungsübersicht
   **fremde Buchungen bearbeiten** (gesperrte Zeiträume bleiben geschützt)
