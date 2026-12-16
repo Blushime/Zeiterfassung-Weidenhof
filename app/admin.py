@@ -641,6 +641,8 @@ def mitarbeiter_detail(user_id):
         period=period,
         entries=entries,
         absenzen=absenzen,
+        dauer_sum=sum(e.dauer_minuten or 0 for e in entries),
+        pause_sum=sum(e.pause_minuten or 0 for e in entries),
         ist=ist,
         soll=soll,
         ausz=auszahl_minuten(user, period),
@@ -681,6 +683,8 @@ def entries_overview():
         jahr=jahr,
         monat=monat,
         fmt_hhmm=fmt_hhmm,
+        dauer_sum=sum(e.dauer_minuten or 0 for e in items),
+        pause_sum=sum(e.pause_minuten or 0 for e in items),
     )
 
 
