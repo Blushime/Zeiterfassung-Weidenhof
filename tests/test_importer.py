@@ -205,3 +205,23 @@ def test_pausenregel_3phasen_exakt(app):
         assert f(9 * 60 + 3) == 33      # ab 9:00 zusätzlich
         assert f(9 * 60 + 45) == 45     # Cap gesamt 45
         assert f(12 * 60) == 45
+
+
+def test_pausen_check_cli(app, worker, admin_user, tmp_path):
+    """CLI pausen-check zeigt Settings + abweichende Buchungen."""
+    from datetime import datetime as dt
+    with app.app_context():
+        db.session.add(TimeEntry(user_id=worker, start=dt(2026, 10, 25, 12, 0), ende=dt(2026, 10, 25, 22, 51),
+                                 dauer_minuten=576, pause_minuten=75, kategorie="Allgemein", quelle="stempeluhr"))
+        db.session.commit()
+    runner = app.test_cli_runner()
+    r = runner.invoke(args=["pausen-check", "--pn", "82", "--datum", "2026-10-25"])
+    assert r.exit_code == 0, r.output
+    assert "pause_ab_6h_min" in r.output and "ABWEICHEND" in r.output and "brutto=10:51" in r.output
+    assert "berechnet: pause=45" in r.output
+    # fix via recalc
+    r2 = runner.invoke(args=["pausen-neuberechnen"])
+    assert r2.exit_code == 0
+    with app.app_context():
+        e = TimeEntry.query.filter_by(user_id=worker).first()
+        assert e.pause_minuten == 45 and e.dauer_minuten == 606

@@ -31,6 +31,40 @@ def register_cli(app):
         db.session.commit()
         click.echo(f"{changed} Buchung(en) angepasst.")
 
+    @app.cli.command("pausen-check")
+    @click.option("--pn", "personalnummer", default=None, help="Personalnummer des Mitarbeiters")
+    @click.option("--datum", default=None, help="nur ein Datum, z. B. 2026-10-25")
+    @with_appcontext
+    def pausen_check(personalnummer, datum):
+        """Diagnose: zeigt pro Stempeluhr-Buchung Brutto, gespeicherte Pause/Dauer und neu berechnete Werte + Settings."""
+        from .models import Setting, TimeEntry, User
+        from .utils import auto_pause_minuten
+
+        for key in ("pause_regel_aktiv", "pause_ab_6h_min", "pause_frei_bis_min", "pause_ab_9h_min"):
+            row = Setting.query.filter_by(key=key).first()
+            click.echo(f"Setting {key} = {row.value if row else None!r}")
+        q = TimeEntry.query.filter_by(quelle="stempeluhr").filter(TimeEntry.ende.isnot(None))
+        if personalnummer:
+            u = User.query.filter_by(personalnummer=personalnummer).first()
+            if not u:
+                click.echo(f"Kein Mitarbeiter mit Personalnummer {personalnummer!r}.")
+                return
+            q = q.filter_by(user_id=u.id)
+            click.echo(f"Mitarbeiter: {u.name} (pn {u.personalnummer})")
+        if datum:
+            from datetime import datetime as _dt
+            d = _dt.strptime(datum, "%Y-%m-%d").date()
+            q = q.filter(TimeEntry.start >= _dt(d.year, d.month, d.day), TimeEntry.start < _dt(d.year, d.month, d.day).replace(day=d.day) + __import__("datetime").timedelta(days=1))
+        for e in q.order_by(TimeEntry.start).all():
+            gross = int((e.ende - e.start).total_seconds() // 60)
+            calc = auto_pause_minuten(gross)
+            flag = "OK" if (e.pause_minuten or 0) == calc else "ABWEICHEND"
+            click.echo(
+                f"{e.start:%d.%m.%Y %H:%M}-{e.ende:%H:%M} brutto={gross//60}:{gross%60:02d} "
+                f"| gespeichert: dauer={e.dauer_minuten} pause={e.pause_minuten} "
+                f"| berechnet: pause={calc} dauer={gross-calc} -> {flag}"
+            )
+
     @app.cli.command("seed-demo")
     @with_appcontext
     def seed_demo():
