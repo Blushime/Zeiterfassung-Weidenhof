@@ -123,3 +123,25 @@ def test_admin_entry_delete(client, admin_user, worker, app):
     client.get("/logout")
     client.post("/login", data={"email": "max@test.de", "password": "pw"})
     assert client.post(f"/admin/entries/{eid2}/delete").status_code == 403
+
+
+def test_admin_pause_summe_nur_admin(client, admin_user, worker, app):
+    """Admin-Ansichten zeigen Pause-Spalte + Summenzeile; Mitarbeiter-Ansicht nicht."""
+    from datetime import datetime
+    from app.models import Abrechnungszeitraum
+    with app.app_context():
+        db.session.add(Abrechnungszeitraum(jahr=2026, monat=10, status="offen", soll_stunden=160))
+        db.session.add(TimeEntry(user_id=worker, start=datetime(2026, 10, 6, 8, 0), ende=datetime(2026, 10, 6, 16, 30),
+                                 dauer_minuten=8 * 60, pause_minuten=30, kategorie="Allgemein", quelle="stempeluhr"))
+        db.session.add(TimeEntry(user_id=worker, start=datetime(2026, 10, 7, 8, 0), ende=datetime(2026, 10, 7, 16, 15),
+                                 dauer_minuten=7 * 60 + 45, pause_minuten=15, kategorie="Allgemein", quelle="stempeluhr"))
+        db.session.commit()
+    client.post("/login", data={"email": "admin@test.de", "password": "pw"})
+    body = client.get("/admin/entries?jahr=2026&monat=10").get_data(as_text=True)
+    assert "Summe" in body and "00:45" in body and "16:15" in body  # Pause-Summe 45 min, Dauer-Summe 16:15
+    body = client.get(f"/admin/mitarbeiter/{worker}?jahr=2026&monat=10").get_data(as_text=True)
+    assert "Summe" in body and "00:45" in body
+    client.get("/logout")
+    client.post("/login", data={"email": "max@test.de", "password": "pw"})
+    body = client.get("/entries?jahr=2026&monat=10").get_data(as_text=True)
+    assert "Pause" not in body and "Summe" not in body

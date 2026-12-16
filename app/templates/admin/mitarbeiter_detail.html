@@ -74,6 +74,16 @@
     <tr><td colspan="9" class="muted">Keine Buchungen in diesem Zeitraum.</td></tr>
   {% endfor %}
   </tbody>
+  {% if entries %}
+  <tfoot>
+    <tr>
+      <th colspan="4">Summe</th>
+      <th>{{ fmt_hhmm(dauer_sum) }}</th>
+      <th>{{ fmt_hhmm(pause_sum) }}</th>
+      <th colspan="3"></th>
+    </tr>
+  </tfoot>
+  {% endif %}
 </table>
 
 <h2>Abwesenheiten {{ period.name }}</h2>
