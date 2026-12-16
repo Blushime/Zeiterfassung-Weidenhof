@@ -686,6 +686,26 @@ def entries_overview():
 
 # ---------- Buchung eines Mitarbeiters bearbeiten (Admin/Chef) ----------
 
+@bp.route("/entries/<int:entry_id>/delete", methods=["POST"])
+@login_required
+@chef_required
+def entry_delete(entry_id):
+    """Admin/Chef: Zeiteintrag löschen (gesperrte/abgerechnete Zeiträume bleiben geschützt)."""
+    entry = db.session.get(TimeEntry, entry_id)
+    if entry is None:
+        abort(404)
+    p = period_for(entry.start.year, entry.start.month)
+    back = url_for("admin.entries_overview", jahr=p.jahr if p else entry.start.year,
+                   monat=p.monat if p else entry.start.month, user_id=entry.user_id)
+    if p and p.gesperrt:
+        flash(f"Zeitraum {p.name} ist gesperrt/abgerechnet — Löschen nicht möglich.", "danger")
+        return redirect(back)
+    db.session.delete(entry)
+    db.session.commit()
+    flash("Zeiteintrag gelöscht.", "success")
+    return redirect(back)
+
+
 @bp.route("/entries/<int:entry_id>/edit", methods=["GET", "POST"])
 @login_required
 @chef_required
