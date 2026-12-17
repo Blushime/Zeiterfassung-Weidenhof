@@ -90,3 +90,22 @@ def test_urlaubskonto_zaehlt_abwesenheiten_und_antraege(app, worker):
         konto = urlaubskonto(db.session.get(User, worker), 2026)
         assert konto["genommen"] == 2 + 6  # 8 Tage, Duplikat nur 1x
         assert konto["rest"] == 30 - 8
+
+
+def test_urlaub_check_cli(app, worker):
+    """CLI urlaub-check listet jeden Urlaubstag mit Plan-/Duplikat-Flag und das Konto."""
+    from datetime import date
+    from app.models import Abwesenheit, Urlaubsantrag
+    with app.app_context():
+        u = db.session.get(User, worker)
+        u.urlaubsanspruch_tage = 30
+        u.urlaub_modus = "konto"
+        db.session.add(Abwesenheit(user_id=worker, datum=date(2026, 9, 7), typ="Urlaub", quelle="manuell"))
+        db.session.add(Abwesenheit(user_id=worker, datum=date(2026, 9, 12), typ="Urlaub", quelle="manuell"))  # Samstag -> kein Plantag
+        db.session.add(Urlaubsantrag(user_id=worker, von=date(2026, 11, 2), bis=date(2026, 11, 3), tage=2, status="genehmigt"))
+        db.session.commit()
+    r = app.test_cli_runner().invoke(args=["urlaub-check", "--pn", "82", "--jahr", "2026"])
+    assert r.exit_code == 0, r.output
+    assert "07.09.2026" in r.output and "gezaehlt" in r.output
+    assert "12.09.2026" in r.output and "KEIN Plantag" in r.output
+    assert "genommen=3" in r.output  # 1 Plantag (07.09.) + 2 November; Samstag faellt raus

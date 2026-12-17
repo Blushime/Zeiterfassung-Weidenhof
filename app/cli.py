@@ -67,6 +67,52 @@ def register_cli(app):
                 f"| berechnet: pause={calc} dauer={gross-calc} -> {flag}"
             )
 
+    @app.cli.command("urlaub-check")
+    @click.option("--pn", "personalnummer", default=None, help="Personalnummer des Mitarbeiters")
+    @click.option("--jahr", default=None, help="Jahr, z. B. 2026 (Default: aktuelles Jahr)")
+    @with_appcontext
+    def urlaub_check(personalnummer, jahr):
+        """Diagnose Urlaubskonto: listet jeden Urlaubstag (Antrag/Abwesenheit) mit Plan-/Duplikat-Flag."""
+        from .models import Abwesenheit, Urlaubsantrag, User
+        from .utils import urlaub_tage_im_jahr, urlaubskonto, user_plan_days
+
+        jahr = int(jahr) if jahr else datetime.now().year
+        u = User.query.filter_by(personalnummer=personalnummer).first() if personalnummer else None
+        if personalnummer and not u:
+            click.echo(f"Kein Mitarbeiter mit Personalnummer {personalnummer!r}. Vorhanden:")
+            for x in User.query.order_by(User.name).all():
+                click.echo(f"  pn={x.personalnummer!r}  {x.name}  ({x.email})")
+            return
+        users = [u] if u else User.query.filter_by(aktiv=True).order_by(User.name).all()
+        for usr in users:
+            plan = user_plan_days(usr)
+            click.echo(f"== {usr.name} (pn {usr.personalnummer}) jahr={jahr} modus={usr.urlaub_modus} plan={sorted(plan)}")
+            seen = set()
+            for a in Abwesenheit.query.filter_by(user_id=usr.id, typ="Urlaub").filter(
+                db.extract("year", Abwesenheit.datum) == jahr
+            ).order_by(Abwesenheit.datum):
+                ok = a.datum.weekday() in plan
+                dup = a.datum in seen
+                if ok and not dup:
+                    seen.add(a.datum)
+                click.echo(f"  Abw.   {a.datum:%d.%m.%Y} ({a.datum:%a}) quelle={a.quelle} -> "
+                           + ("gezaehlt" if ok and not dup else ("DUPLIKAT" if dup else "KEIN Plantag")))
+            for ant in Urlaubsantrag.query.filter_by(user_id=usr.id, status="genehmigt").filter(
+                db.extract("year", Urlaubsantrag.von) == jahr
+            ).order_by(Urlaubsantrag.von):
+                d = ant.von
+                while d <= ant.bis:
+                    if d.year == jahr:
+                        ok = d.weekday() in plan
+                        dup = d in seen
+                        if ok and not dup:
+                            seen.add(d)
+                        click.echo(f"  Antrag {ant.von:%d.%m.%Y}-{ant.bis:%d.%m.%Y} tag {d:%d.%m.%Y} ({d:%a}) -> "
+                                   + ("gezaehlt" if ok and not dup else ("DUPLIKAT" if dup else "KEIN Plantag")))
+                    d += __import__("datetime").timedelta(days=1)
+            k = urlaubskonto(usr, jahr)
+            click.echo(f"  => genommen={k['genommen']} rest={k['rest']} anspruch={k['anspruch']} (berechnet tage={urlaub_tage_im_jahr(usr, jahr)})")
+
     @app.cli.command("seed-demo")
     @with_appcontext
     def seed_demo():
