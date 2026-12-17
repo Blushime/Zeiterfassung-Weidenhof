@@ -30,6 +30,27 @@ RFID-Karte dran → der Pi liest die Chip-ID per WLAN → bucht direkt per HTTP 
 > Achtung: RC522 ist ein **3,3-V-Bauteil** — nie mit 5 V am Pi betreiben (Pin VCC = 3,3 V).
 > Reichweite realistisch 2–5 cm. 125-kHz-Reader (RDM6300) lesen KEINE 13,56-MHz-Karten!
 
+## 1b. Bezug aus Deutschland/EU (statt Direktimport China)
+
+Wenn du **keinen Direktversand aus China** willst, sondern deutsche Händler mit Gewährleistung/Rechnung
+und echten EU-Herstellern:
+
+| Teil | Empfehlung | Preis ca. | Shop |
+|------|-----------|-----------|------|
+| RC522-Modul-Kit (MIFARE S50, inkl. Karte + Schlüsselanhänger) | **Joy-IT SBC-RFID-RC522 Set** (NXP MFRC522, SPI, inkl. Karte+Fob) | **~6,90 €** | [conrad.de](https://www.conrad.de/de/p/joy-it-sbc-rfid-rc522-rfid-set-1-st-1503746.html) |
+| RC522-Set + 5 RFID-Karten extra | **Joy-IT RFID-Set** bei Reichelt | ~7–10 € | [reichelt.de](https://www.reichelt.de) (Suche „RC522 RFID-Set Joy-IT") |
+| RC522-Kit (BerryBase-Eigenmarke) | BerryBase RFID-Kit RC522 | ~6–9 € | [berrybase.de](https://www.berrybase.de) |
+| GY-RC522 Transponder-Kit | Makershop.de (deutscher Shop, Versand aus DE) | ~7–9 € | [makershop.de](https://www.makershop.de) |
+| **USB-Reader „Made in Germany"** (kein GPIO nötig, Pi per USB) | **Elatec TWN4 MultiTech 2** (Puchheim b. München, MIFARE/NFC/125 kHz, USB-HID/COM) | **~170–210 €** | [falke-kassen.com](https://www.falke-kassen.com/TWN4-Multitech) (183,86 € inkl. MwSt.), [elatec-shop.de](https://www.elatec-shop.de) |
+| Industrie-Reader (Zugangs­systeme) | **FEIG Electronic** (Wetterau, DE) ID ISC/PR101 etc. | ab ~150 € | feig.de / Fachhändler |
+| RFID-Karten MIFARE S50 (10er) | deutsche Karten-Shops (primacards, youcard24, karley) | ~10–15 € | [primacards.de](https://www.primacards.de), [youcard24.de](https://www.youcard24.de) |
+| Pi Zero 2 WH + Starter-Kit | BerryBase / Reichelt (Versand aus DE) | ~24 € / ~54 € | berrybase.de, reichelt.de |
+
+> Hinweis: Joy-IT/BerryBase-Bauteile werden zwar in Asien gefertigt, aber von **deutschen Händlern mit
+> 2 Jahren Gewährleistung, Rechnung und Support** verkauft — kein AliExpress-Direktversand.
+> Wer „Made in Germany" will: **Elatec TWN4** (~184 €) als USB-Reader — der Pi liest die UID dann einfach
+> per USB (HID-Tastatur-Emulation oder COM-Port), ohne Löten.
+
 ## 2. Verdrahtung (RC522 → Pi Zero, SPI)
 
 | RC522 | Pi Zero 2 W (GPIO, BCM) |
