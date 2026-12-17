@@ -3,6 +3,9 @@
 Team-Zeiterfassung (Web-App) mit **Urlaubsverwaltung**, **Stempeluhr-Excel-Import**,
 **Abrechnungszeiträumen / Zeitkonten** und **DATEV-Export (Unternehmen online)**.
 
+## DIY-Stempeluhr (Raspberry Pi + RFID)
+- Aufbauanleitung mit Einkaufsliste & Preisen: [`docs/RFID-Stempeluhr-DIY.md`](docs/RFID-Stempeluhr-DIY.md)
+
 ## Features
 
 - **Login & Rollen**: `admin`, `chef`, `mitarbeiter` — responsiv, funktioniert auf PC, Tablet und Handy
