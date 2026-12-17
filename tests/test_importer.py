@@ -225,3 +225,17 @@ def test_pausen_check_cli(app, worker, admin_user, tmp_path):
     with app.app_context():
         e = TimeEntry.query.filter_by(user_id=worker).first()
         assert e.pause_minuten == 45 and e.dauer_minuten == 606
+
+
+def test_pausen_cap_gesamt_45(app):
+    """Regression: pause_ab_9h_min ist GESAMT-Cap (45). 10:51 brutto -> 45, nie 75."""
+    from app.models import Setting
+    from app.utils import auto_pause_minuten
+    with app.app_context():
+        db.session.add(Setting(key="pause_ab_9h_min", value="45"))
+        db.session.add(Setting(key="pause_ab_6h_min", value="30"))
+        db.session.commit()
+        assert auto_pause_minuten(651) == 45   # 10:51 (Patrick Hahn 25.10.)
+        assert auto_pause_minuten(471) == 30   # 7:51
+        assert auto_pause_minuten(543) == 33   # 9:03
+        assert auto_pause_minuten(585) == 45   # 9:45

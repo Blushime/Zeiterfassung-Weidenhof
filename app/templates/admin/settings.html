@@ -37,7 +37,7 @@
       </select></label>
     <label>Phase 1: Minuten über 6:00 abziehen, gedeckelt auf max. (Minuten) <input type="number" name="pause_ab_6h_min" value="{{ values.pause_ab_6h_min or '30' }}"></label>
     <label>Phase 2: zweite Schwelle ab (Minuten seit 0:00; 540 = 9:00) <input type="number" name="pause_frei_bis_min" value="{{ values.pause_frei_bis_min or '540' }}"></label>
-    <label>Phase 3: über 9:00 Überhang abziehen, gedeckelt auf max. (Minuten) <input type="number" name="pause_ab_9h_min" value="{{ values.pause_ab_9h_min or '15' }}"></label>
+    <label>Phase 3: über 9:00 Überhang abziehen, gedeckelt auf max. (Minuten) <input type="number" name="pause_ab_9h_min" value="{{ values.pause_ab_9h_min or '45' }}"></label>
     <p class="muted">Beispiel: 6:02 → 2 Min; 6:30 → 30 Min; 7:51 → 30 Min; 9:03 → 33 Min; 9:45 → 45 Min (Cap). Pro Buchung.
       Nur die automatische Regel wird angewendet — die „Pause"-Spalte der Stempeluhr-Datei wird ignoriert.</p>
     <label>Lohnarten-Mapping (JSON, z. B. <code>{"Allgemein": "1000", "Überstunden": "2010"}</code>)
