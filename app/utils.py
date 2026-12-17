@@ -446,19 +446,33 @@ def urlaubauszahlung_stunden(ist_minuten) -> float:
     return round((ist_minuten or 0) / 60 / 12, 2)
 
 
+def urlaub_tage_im_jahr(user, jahr: int) -> int:
+    """Genommene Urlaubstage im Jahr: genehmigte Anträge + Abwesenheiten Typ „Urlaub"
+    (nur Plan-Tage; derselbe Tag nur 1×, auch wenn Antrag UND Abwesenheit existieren)."""
+    from .models import Abwesenheit, Urlaubsantrag
+
+    plan = user_plan_days(user)
+    days = set()
+    for a in Abwesenheit.query.filter_by(user_id=user.id, typ="Urlaub").filter(
+        db.extract("year", Abwesenheit.datum) == jahr
+    ):
+        if a.datum.weekday() in plan:
+            days.add(a.datum)
+    for ant in Urlaubsantrag.query.filter_by(user_id=user.id, status="genehmigt").filter(
+        db.extract("year", Urlaubsantrag.von) == jahr
+    ):
+        d = ant.von
+        while d <= ant.bis:
+            if d.year == jahr and d.weekday() in plan:
+                days.add(d)
+            d += timedelta(days=1)
+    return len(days)
+
+
 def urlaubskonto(user, jahr: int) -> dict:
     anspruch = user.urlaubsanspruch_tage
     if urlaub_modus(user) == "auszahlung":
         genommen = 0  # Auszahlungsmodus belastet das Urlaubskonto nicht
     else:
-        genommen = (
-            db.session.query(db.func.sum(Urlaubsantrag.tage))
-            .filter(
-                Urlaubsantrag.user_id == user.id,
-                Urlaubsantrag.status == "genehmigt",
-                db.extract("year", Urlaubsantrag.von) == jahr,
-            )
-            .scalar()
-            or 0
-        )
+        genommen = urlaub_tage_im_jahr(user, jahr)  # Anträge + Abwesenheiten Typ Urlaub
     return {"jahr": jahr, "anspruch": anspruch, "genommen": genommen, "rest": anspruch - genommen}

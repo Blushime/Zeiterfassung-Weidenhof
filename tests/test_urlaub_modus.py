@@ -65,3 +65,28 @@ def test_datev_export_mit_urlaubsauszahlung(app, admin_user, worker):
         _set_modus(app, worker, "konto")
         csv_data = export_datev_unternehmen_online(period)
         assert "9000" not in csv_data
+
+
+def test_urlaubskonto_zaehlt_abwesenheiten_und_antraege(app, worker):
+    """Urlaubskonto: Abwesenheiten Typ Urlaub werden mit abgezogen; Duplikate (Antrag+Abw.) nur 1x."""
+    from app.models import Abwesenheit
+    with app.app_context():
+        u = db.session.get(User, worker)
+        u.urlaubsanspruch_tage = 30
+        u.urlaub_modus = "konto"
+        db.session.commit()
+        # 2 Tage als Abwesenheit (admin-seitig eingetragen) + 6 Tage als genehmigter Antrag
+        db.session.add(Abwesenheit(user_id=worker, datum=date(2026, 9, 7), typ="Urlaub", quelle="manuell"))
+        db.session.add(Abwesenheit(user_id=worker, datum=date(2026, 9, 8), typ="Urlaub", quelle="manuell"))
+        db.session.add(Urlaubsantrag(user_id=worker, von=date(2026, 9, 14), bis=date(2026, 9, 21),
+                                     tage=6, status="genehmigt"))
+        # Duplikat: 07.09. nochmal als Antrag -> zählt nur 1x
+        db.session.add(Urlaubsantrag(user_id=worker, von=date(2026, 9, 7), bis=date(2026, 9, 7),
+                                     tage=1, status="genehmigt"))
+        # beantragt -> zählt nicht
+        db.session.add(Urlaubsantrag(user_id=worker, von=date(2026, 9, 28), bis=date(2026, 9, 29),
+                                     tage=2, status="beantragt"))
+        db.session.commit()
+        konto = urlaubskonto(db.session.get(User, worker), 2026)
+        assert konto["genommen"] == 2 + 6  # 8 Tage, Duplikat nur 1x
+        assert konto["rest"] == 30 - 8
