@@ -107,5 +107,5 @@ def test_urlaub_check_cli(app, worker):
     r = app.test_cli_runner().invoke(args=["urlaub-check", "--pn", "82", "--jahr", "2026"])
     assert r.exit_code == 0, r.output
     assert "07.09.2026" in r.output and "gezaehlt" in r.output
-    assert "12.09.2026" in r.output and "KEIN Plantag" in r.output
-    assert "genommen=3" in r.output  # 1 Plantag (07.09.) + 2 November; Samstag faellt raus
+    assert "12.09.2026" in r.output and "gezaehlt (alle Tage)" in r.output
+    assert "genommen=4" in r.output  # 07.09. + Samstag 12.09. (Abw. = alle Tage) + 2 November
