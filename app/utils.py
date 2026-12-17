@@ -228,8 +228,8 @@ def auto_pause_minuten(dauer_brutto_min: int) -> int:
     - T <= 6:00            -> 0
     - 6:00 < T <= 9:00     -> Minuten über 6:00, gedeckelt auf pause_ab_6h_min (Default 30)
                               (6:02 -> 2, 6:17 -> 17, 6:30 -> 30, 7:51 -> 30)
-    - T > 9:00             -> 30 + Minuten über 9:00, zusätzlich gedeckelt auf pause_ab_9h_min
-                              (Default 15) => maximal 45 Min (9:03 -> 33, 9:45 -> 45)
+    - T > 9:00             -> 30 + Minuten über 9:00, ABER insgesamt gedeckelt auf pause_ab_9h_min
+                              (Default 45 = GESAMT-Cap) => 9:03 -> 33, 9:45 -> 45, 10:51 -> 45
     Zweite Schwelle = pause_frei_bis_min (Default 540 = 9:00). Deaktivierbar via pause_regel_aktiv=0.
     """
     s = Setting.query.filter_by(key="pause_regel_aktiv").first()
@@ -247,13 +247,13 @@ def auto_pause_minuten(dauer_brutto_min: int) -> int:
 
     cap6 = int(_num("pause_ab_6h_min", 30.0))       # Cap Phase 1 (Minuten über 6h)
     schwelle2 = int(_num("pause_frei_bis_min", 540.0))  # ab 9:00 Uhr
-    cap9 = int(_num("pause_ab_9h_min", 15.0))        # Zusatz-Cap ab 9:00
+    cap9 = int(_num("pause_ab_9h_min", 45.0))        # GESAMT-Cap ab 9:00 (Default 45)
     t = int(dauer_brutto_min)
     if t <= 6 * 60:
         return 0
     if t <= schwelle2:
         return min(t - 6 * 60, cap6)
-    return cap6 + min(t - schwelle2, cap9)
+    return min(cap6 + (t - schwelle2), cap9)
 
 
 def recalc_pausen_stempeluhr() -> int:
