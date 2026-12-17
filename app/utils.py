@@ -321,19 +321,19 @@ def auszahl_default_minuten(user, period, ist_min) -> int:
 
 
 def _abwesenheit_tage_in_period(user, period, typ) -> int:
-    """Tage des Typs (z. B. 'Urlaub'/'Krank') im Zeitraum laut Arbeitsplan (nur Abwesenheiten)."""
+    """Tage des Typs (z. B. 'Urlaub'/'Krank') im Zeitraum.
+
+    Abwesenheiten (manuell/importiert) zählen ALLE Kalendertage — auch wenn der Tag nicht
+    im Arbeitsplan liegt (Sonderwochen, z. B. dienstags arbeiten)."""
     from .models import Abwesenheit
 
     s, e = period_bounds(period)
     sd, ed = s.date(), (e - timedelta(days=1)).date()
-    plan = user_plan_days(user)
-    days = set()
-    for a in Abwesenheit.query.filter_by(user_id=user.id, typ=typ).filter(
-        Abwesenheit.datum >= sd, Abwesenheit.datum <= ed
-    ):
-        if a.datum.weekday() in plan:
-            days.add(a.datum)
-    return len(days)
+    return (
+        Abwesenheit.query.filter_by(user_id=user.id, typ=typ)
+        .filter(Abwesenheit.datum >= sd, Abwesenheit.datum <= ed)
+        .count()
+    )
 
 
 def _antrag_tage_in_period(user, period) -> int:
@@ -355,29 +355,29 @@ def _antrag_tage_in_period(user, period) -> int:
 
 
 def urlaub_tage_in_period(user, period) -> int:
-    """Urlaubstage im Zeitraum (genehmigte Anträge + Abwesenheiten Typ Urlaub, Duplikate nur 1×)."""
+    """Urlaubstage im Zeitraum: Abwesenheiten Typ Urlaub zählen ALLE Kalendertage (manuell
+    eingetragen = immer gewollt); genehmigte Anträge nur Plan-Tage. Duplikate nur 1×."""
     from .models import Abwesenheit
 
     s, e = period_bounds(period)
     sd, ed = s.date(), (e - timedelta(days=1)).date()
     plan = user_plan_days(user)
-    antrag_days = set()
-    for ant in __import__("app.models", fromlist=["Urlaubsantrag"]).Urlaubsantrag.query.filter_by(
-        user_id=user.id, status="genehmigt"
+    days = set()
+    # Abwesenheiten: alle Tage im Zeitraum
+    for a in Abwesenheit.query.filter_by(user_id=user.id, typ="Urlaub").filter(
+        Abwesenheit.datum >= sd, Abwesenheit.datum <= ed
     ):
+        days.add(a.datum)
+    # Anträge: nur Plan-Tage (automatisch ausgefüllt)
+    from .models import Urlaubsantrag
+    for ant in Urlaubsantrag.query.filter_by(user_id=user.id, status="genehmigt"):
         lo, hi = max(ant.von, sd), min(ant.bis, ed)
         d = lo
         while d <= hi:
             if d.weekday() in plan:
-                antrag_days.add(d)
+                days.add(d)
             d += timedelta(days=1)
-    abw_days = set()
-    for a in Abwesenheit.query.filter_by(user_id=user.id, typ="Urlaub").filter(
-        Abwesenheit.datum >= sd, Abwesenheit.datum <= ed
-    ):
-        if a.datum.weekday() in plan:
-            abw_days.add(a.datum)
-    return len(antrag_days | abw_days)
+    return len(days)
 
 
 def krank_tage_in_period(user, period) -> int:
@@ -447,17 +447,18 @@ def urlaubauszahlung_stunden(ist_minuten) -> float:
 
 
 def urlaub_tage_im_jahr(user, jahr: int) -> int:
-    """Genommene Urlaubstage im Jahr: genehmigte Anträge + Abwesenheiten Typ „Urlaub"
-    (nur Plan-Tage; derselbe Tag nur 1×, auch wenn Antrag UND Abwesenheit existieren)."""
+    """Genommene Urlaubstage im Jahr: genehmigte Anträge (nur Plan-Tage) + Abwesenheiten
+    Typ „Urlaub" (ALLE Kalendertage — manuell eingetragen zählt immer). Duplikate nur 1×."""
     from .models import Abwesenheit, Urlaubsantrag
 
     plan = user_plan_days(user)
     days = set()
+    # Abwesenheiten: alle Kalendertage des Jahres (manuell eingetragen = immer gewollt)
     for a in Abwesenheit.query.filter_by(user_id=user.id, typ="Urlaub").filter(
         db.extract("year", Abwesenheit.datum) == jahr
     ):
-        if a.datum.weekday() in plan:
-            days.add(a.datum)
+        days.add(a.datum)
+    # Anträge: nur Plan-Tage
     for ant in Urlaubsantrag.query.filter_by(user_id=user.id, status="genehmigt").filter(
         db.extract("year", Urlaubsantrag.von) == jahr
     ):

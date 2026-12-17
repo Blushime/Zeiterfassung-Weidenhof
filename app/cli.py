@@ -91,12 +91,11 @@ def register_cli(app):
             for a in Abwesenheit.query.filter_by(user_id=usr.id, typ="Urlaub").filter(
                 db.extract("year", Abwesenheit.datum) == jahr
             ).order_by(Abwesenheit.datum):
-                ok = a.datum.weekday() in plan
                 dup = a.datum in seen
-                if ok and not dup:
+                if not dup:
                     seen.add(a.datum)
                 click.echo(f"  Abw.   {a.datum:%d.%m.%Y} ({a.datum:%a}) quelle={a.quelle} -> "
-                           + ("gezaehlt" if ok and not dup else ("DUPLIKAT" if dup else "KEIN Plantag")))
+                           + ("gezaehlt (alle Tage)" if not dup else "DUPLIKAT"))
             for ant in Urlaubsantrag.query.filter_by(user_id=usr.id, status="genehmigt").filter(
                 db.extract("year", Urlaubsantrag.von) == jahr
             ).order_by(Urlaubsantrag.von):
