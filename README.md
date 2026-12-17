@@ -27,7 +27,7 @@ Team-Zeiterfassung (Web-App) mit **Urlaubsverwaltung**, **Stempeluhr-Excel-Impor
   Lohnart konfigurierbar unter Einstellungen) sowie **Urlaubsstunden pro Tag** (default 8 h, Umrechnung Tage↔Stunden in Listen)
 - **Abwesenheiten**: In der Stempeluhr-Datei markierte Tage (Spalte `Abwesenheit`, z. B. Urlaub/Krank) werden als eigene
   Abwesenheitseinträge importiert (mit Duplikatschutz) und in Listen + PDF-Bericht angezeigt
-- **Monatsbericht als PDF**: Mitarbeiter laden ihren eigenen Bericht (Buchungen, Zeitkonto, Abwesenheiten, Urlaubskonto)
+- **Monatsbericht als PDF (ohne Abteilung; Buchungen ohne Kategorie/Quelle; „Ausgezahlt" ohne „(Lohnliste)")**: Mitarbeiter laden ihren eigenen Bericht (Buchungen, Zeitkonto, Abwesenheiten, Urlaubskonto)
   unter `/report` herunter; Admin/Chef kann Berichte beliebiger Mitarbeiter erzeugen (Mitarbeiterliste → PDF-Symbol)
 - **Zeitkonto pro Mitarbeiter** (Admin → ⏳ Zeitkonto, auswählbar + bearbeitbar): **Anfangsbestand/Vortrag** (Stunden, auch negativ) wird gesetzt und fließt in den Saldo ein;
   **Saldo = Anfangsbestand + Summe aller Monats-Salden (Ist − Ausgezahlt (Lohnlisten-Eintrag exakt, auch 0; ohne Eintrag Default: Soll bzw. Minijob-Cap))** kumuliert über alle Zeiträume — sichtbar auf Admin-Dashboard (Spalte „Zeitkonto gesamt"), Stände-Seite, Mitarbeiter-Dashboard und PDF; Migration `fe84bef8966f`

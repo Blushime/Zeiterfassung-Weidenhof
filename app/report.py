@@ -18,15 +18,15 @@ def build_monthly_pdf(user, period, entries, absenzen, ist, soll, saldo, urlaubs
     pdf.cell(0, 10, _latin1(f"Monatsbericht {period.name}"), new_x="LMARGIN", new_y="NEXT")
     pdf.set_font("helvetica", "", 11)
     pdf.cell(0, 7, _latin1(f"Mitarbeiter: {user.name}  (Personalnummer: {user.personalnummer or '-'})"), new_x="LMARGIN", new_y="NEXT")
-    pdf.cell(0, 7, _latin1(f"Abteilung: {user.department or '-'}    Zeitraum: {period.name} ({period.status})"), new_x="LMARGIN", new_y="NEXT")
+    pdf.cell(0, 7, _latin1(f"Zeitraum: {period.name} ({period.status})"), new_x="LMARGIN", new_y="NEXT")
     pdf.ln(4)
 
     # Buchungen
     pdf.set_font("helvetica", "B", 12)
     pdf.cell(0, 8, "Zeitbuchungen", new_x="LMARGIN", new_y="NEXT")
     pdf.set_font("helvetica", "B", 9)
-    widths = [22, 16, 16, 18, 40, 24, 54]
-    headers = ["Datum", "Von", "Bis", "Dauer", "Kategorie", "Quelle", "Bemerkung"]
+    widths = [26, 18, 18, 22, 106]
+    headers = ["Datum", "Von", "Bis", "Dauer", "Bemerkung"]
     for w, h in zip(widths, headers):
         pdf.cell(w, 7, _latin1(h), border=1)
     pdf.ln()
@@ -37,9 +37,7 @@ def build_monthly_pdf(user, period, entries, absenzen, ist, soll, saldo, urlaubs
             en.start.strftime("%H:%M"),
             en.ende.strftime("%H:%M") if en.ende else "läuft",
             fmt_hhmm(en.dauer),
-            en.kategorie,
-            en.quelle,
-            (en.bemerkung or "")[:30],
+            (en.bemerkung or "")[:60],
         ]
         for w, v in zip(widths, row):
             pdf.cell(w, 6, _latin1(v), border=1)
@@ -52,7 +50,7 @@ def build_monthly_pdf(user, period, entries, absenzen, ist, soll, saldo, urlaubs
     pdf.set_font("helvetica", "", 11)
     pdf.cell(0, 7, _latin1(f"Ist: {fmt_hhmm(ist)} h   |   Soll: {fmt_hhmm(soll)} h   |   Saldo/Gleitzeit: {fmt_hhmm(saldo)} h"), new_x="LMARGIN", new_y="NEXT")
     if auszahl_min is not None:
-        pdf.cell(0, 7, _latin1(f"Ausgezahlt (Lohnliste): {fmt_hhmm(auszahl_min)} h"), new_x="LMARGIN", new_y="NEXT")
+        pdf.cell(0, 7, _latin1(f"Ausgezahlt: {fmt_hhmm(auszahl_min)} h"), new_x="LMARGIN", new_y="NEXT")
     pdf.ln(3)
 
     # Abwesenheiten
