@@ -190,7 +190,7 @@ def test_pausen_recalc_route(client, admin_user, worker, app):
 
 
 def test_pausenregel_3phasen_exakt(app):
-    """Pausenregel exakt (pro Buchung): 6:02->2, 6:17->17, 6:30->30, 7:51->30, 9:00->30, 9:03->33, 9:45->45 (Cap)."""
+    """Pausenregel exakt (pro Buchung, 2. Schwelle 9:30): 6:02->2, 6:30->30, 7:51->30, 9:12->30, 9:30->30, 9:31->31, 10:51->45 (Cap)."""
     from app.utils import auto_pause_minuten
     with app.app_context():
         f = auto_pause_minuten
@@ -201,9 +201,10 @@ def test_pausenregel_3phasen_exakt(app):
         assert f(6 * 60 + 30) == 30
         assert f(7 * 60 + 51) == 30     # 7:51 -> Cap 30
         assert f(8 * 60 + 51) == 30
-        assert f(9 * 60) == 30
-        assert f(9 * 60 + 3) == 33      # ab 9:00 zusätzlich
-        assert f(9 * 60 + 45) == 45     # Cap gesamt 45
+        assert f(9 * 60 + 12) == 30    # 9:12 -> noch 30 (Schwelle erst 9:30)
+        assert f(9 * 60 + 30) == 30    # 9:30 -> 30
+        assert f(9 * 60 + 31) == 31    # ab 9:31 zusätzlich
+        assert f(10 * 60 + 51) == 45   # 10:51 -> Cap 45
         assert f(12 * 60) == 45
 
 
@@ -237,5 +238,5 @@ def test_pausen_cap_gesamt_45(app):
         db.session.commit()
         assert auto_pause_minuten(651) == 45   # 10:51 (Patrick Hahn 25.10.)
         assert auto_pause_minuten(471) == 30   # 7:51
-        assert auto_pause_minuten(543) == 33   # 9:03
+        assert auto_pause_minuten(543) == 30   # 9:03 -> noch unter 9:30
         assert auto_pause_minuten(585) == 45   # 9:45
