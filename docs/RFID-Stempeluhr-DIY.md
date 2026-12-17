@@ -20,6 +20,7 @@ RFID-Karte dran → der Pi liest die Chip-ID per WLAN → bucht direkt per HTTP 
 | 7 | *Optional:* **3,5" Touch-Display 480×320** (steckt direkt auf die GPIO-Leiste) | Waveshare „3.5inch RPi LCD (A)" / iUniker / Hosyond 3.5" | ~16–30 € | amazon.de, waveshare.com |
 | 8 | *Optional:* Summer + 2 LEDs (grün/rot) + Gehäuse mit Ausschnitt | Standard-Bauteile | ~3–5 € | reichelt.de |
 | 9 | **RFID-Karten MIFARE Classic S50**, 1 pro Mitarbeiter + Reserve | 10er-Pack | ~10–15 € (1–1,50 €/Stk.) | amazon.de, aliexpress.com |
+| 10 | *Empfohlen bei Offline-Betrieb:* **RTC-Modul DS3231 mit Batterie** (Uhr läuft auch ohne Strom/NTP weiter) | DS3231-Modul | ~4–6 € | amazon.de, aliexpress.com |
 
 **Gesamtkosten:**
 - **Minimal (ohne Display, mit Starter-Kit):** ~55–65 € einmalig
@@ -61,6 +62,19 @@ Display (Waveshare 3.5" (A)/(G)): steckt komplett auf die 40-polige GPIO-Leiste 
 
 > Der Server-Endpunkt (`POST /api/rfid` mit Secret + UID→User-Mapping + Kommen/Gehen-Logik)
 > liefern wir als eigenes PR, sobald du „go" sagst.
+
+## 3b. Offline-Betrieb (Internet fällt aus)
+
+Ja — das Terminal arbeitet **offline weiter** und puffert die Stempelungen, bis der Server wieder erreichbar ist:
+
+1. **Lokale Queue auf dem Pi** (SQLite-Datei oder JSON): jeder RFID-Scan wird sofort mit **Scan-Zeitpunkt** (Pi-Uhr) in die Queue geschrieben — auch wenn der Server nicht antwortet.
+2. **Retry mit Backoff:** alle 30–60 s erneut versuchen; bei Erfolg die Queue **in alter Reihenfolge** an die App senden.
+3. **Zeitstempel vom Client zählt:** die App bucht mit dem **Scan-Zeitpunkt**, nicht mit der Empfangszeit — die Zeiten bleiben korrekt, auch bei stundenlangem Ausfall.
+4. **Pi-Uhr ohne Internet:** NTP braucht Netz. Empfehlung: **RTC-Modul DS3231 mit Batterie (~4–6 €)** dazu kaufen — dann läuft die Uhr auch bei Stromausfall/Neustart weiter (sonst: nach Reboot ohne NTP falsch). Kurze Ausfälle (<1 h) ohne RTC meist unkritisch.
+5. **Nur das Terminal braucht kein Internet** — die Web-App selbst läuft lokal im LAN ohnehin weiter (Mitarbeiter buchen im Büro-Netz per Browser). Erst der Zugriff von außen (VPS/Domain) braucht Internet.
+6. Nach dem Wiederverbinden siehst du im Admin-Bereich die Buchungen mit `quelle="stempeluhr"`, `origin="RFID/<uid>"` — wie gewohnt prüf-/löschbar.
+
+> Wird in PR zum Server-Endpunkt (`/api/rfid`) direkt mitgebaut: Queue, Retry, clientseitiger Zeitstempel.
 
 ## 4. Was die App schon kann (ohne Extra-Code)
 
