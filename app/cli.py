@@ -47,7 +47,9 @@ def register_cli(app):
         if personalnummer:
             u = User.query.filter_by(personalnummer=personalnummer).first()
             if not u:
-                click.echo(f"Kein Mitarbeiter mit Personalnummer {personalnummer!r}.")
+                click.echo(f"Kein Mitarbeiter mit Personalnummer {personalnummer!r}. Vorhanden:")
+                for x in User.query.order_by(User.name).all():
+                    click.echo(f"  pn={x.personalnummer!r}  {x.name}  ({x.email})")
                 return
             q = q.filter_by(user_id=u.id)
             click.echo(f"Mitarbeiter: {u.name} (pn {u.personalnummer})")
