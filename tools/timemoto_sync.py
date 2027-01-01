@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""timemoto_sync.py — automatischer Export-Upload von der Stempeluhr (TimeMoto) in die Zeiterfassung-App.
+r"""timemoto_sync.py — automatischer Export-Upload von der Stempeluhr (TimeMoto) in die Zeiterfassung-App.
 
 Zwei Modi:
 
@@ -36,7 +36,11 @@ import time
 from datetime import date, timedelta
 from pathlib import Path
 
-import requests
+try:
+    import requests
+except ImportError:
+    import sys
+    sys.exit("Modul 'requests' fehlt -> bitte im Projekt-Venv installieren:  pip install -r requirements.txt")
 
 HERE = Path(__file__).resolve().parent
 CONFIG_FILE = HERE / "config.ini"
