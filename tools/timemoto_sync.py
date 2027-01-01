@@ -81,7 +81,7 @@ def load_config():
     }
     if CONFIG_FILE.exists():
         ini = configparser.ConfigParser()
-        ini.read(CONFIG_FILE)
+        ini.read(CONFIG_FILE, encoding="utf-8-sig")  # BOM-sicher (PowerShell Set-Content UTF8 schreibt BOM)
         for k in cfg:
             if ini.has_option("timemoto", k):
                 cfg[k] = ini.get("timemoto", k)
