@@ -43,6 +43,17 @@ CONFIG_FILE = HERE / "config.ini"
 LOG_FILE = HERE / "timemoto_sync.log"
 
 
+def fill_report_url(template: str, d) -> str:
+    """Platzhalter {from}/{to}/{date} (YYYY-MM-DD) in der Report-URL ersetzen."""
+    iso = d.isoformat()
+    return template.replace("{from}", iso).replace("{to}", iso).replace("{date}", iso)
+
+
+def looks_like_xlsx(data: bytes) -> bool:
+    """Sanity-Check: XLSX ist ein ZIP (PK\x03\x04) und nicht zu klein."""
+    return len(data) > 1000 and data[:4] == b"PK\x03\x04"
+
+
 def log(msg):
     line = f"{time.strftime('%Y-%m-%d %H:%M:%S')} {msg}"
     print(line)
@@ -62,6 +73,7 @@ def load_config():
         "TM_EMAIL": os.environ.get("TM_EMAIL", ""),
         "TM_PASSWORD": os.environ.get("TM_PASSWORD", ""),
         "TM_REPORT_URL": os.environ.get("TM_REPORT_URL", ""),
+        "TM_LOGIN_URL": os.environ.get("TM_LOGIN_URL", ""),
     }
     if CONFIG_FILE.exists():
         ini = configparser.ConfigParser()
@@ -113,38 +125,44 @@ def run_folder(cfg):
     return 0
 
 
-def run_cloud(cfg):
-    """Vollautomatisch: bei TimeMoto Cloud anmelden, Vortags-Bericht als XLS laden, hochladen."""
+def run_cloud(cfg, ziel_datum=None, dry_run=False):
+    """Vollautomatisch: bei TimeMoto Cloud anmelden, Bericht laden (default: Vortag), hochladen."""
     if not (cfg["TM_EMAIL"] and cfg["TM_PASSWORD"] and cfg["TM_REPORT_URL"]):
-        log("FEHLER: TM_EMAIL/TM_PASSWORD/TM_REPORT_URL fehlen (nur Cloud-Modus) — siehe Docstring")
+        log("FEHLER: TM_EMAIL/TM_PASSWORD/TM_REPORT_URL fehlen (tools/config.ini) — siehe Docstring")
         return 1
+    ziel = ziel_datum or (date.today() - timedelta(days=1))
     s = requests.Session()
-    # Login-Seite laden (Verification-Token mitnehmen)
-    login_page = s.get("https://auth.timemoto.com/Account/Login", timeout=30)
+    s.headers.update({"User-Agent": "timemoto-sync/1.0"})
+    # 1) Login-Seite laden (CSRF-Token mitnehmen)
+    login_url = cfg.get("TM_LOGIN_URL") or "https://auth.timemoto.com/Account/Login"
+    page = s.get(login_url, timeout=30)
     token = ""
-    if "__RequestVerificationToken" in login_page.text:
-        token = login_page.text.split('name="__RequestVerificationToken" type="hidden" value="')[1].split('"')[0]
-    r = s.post(
-        "https://auth.timemoto.com/Account/Login",
-        data={"Email": cfg["TM_EMAIL"], "Password": cfg["TM_PASSWORD"], "__RequestVerificationToken": token},
-        timeout=30,
-        allow_redirects=True,
-    )
-    if "Sign out" not in r.text and "Logout" not in r.text and r.url.endswith("Login"):
-        log("FEHLER: TimeMoto-Login fehlgeschlagen (E-Mail/Passwort prüfen)")
+    marker = 'name="__RequestVerificationToken"'
+    if marker in page.text:
+        token = page.text.split(marker, 1)[1].split('value="', 1)[1].split('"', 1)[0]
+    r = s.post(login_url, data={
+        "Email": cfg["TM_EMAIL"], "Password": cfg["TM_PASSWORD"],
+        "__RequestVerificationToken": token,
+    }, timeout=30, allow_redirects=True)
+    if r.url.rstrip("/").endswith(("Login", "login")) or "Sign in" in r.text[:2000]:
+        log("FEHLER: TimeMoto-Login fehlgeschlagen — E-Mail/Passwort prüfen (ggf. 2FA aktiv? -> dann Ordner-Modus nutzen)")
         return 1
-    # Bericht Vortag laden (URL ggf. anpassen — einmal im Browser kopieren)
-    gestern = (date.today() - timedelta(days=1)).isoformat()
-    url = cfg["TM_REPORT_URL"].replace("{date}", gestern)
+    log(f"Login ok ({cfg['TM_EMAIL']})")
+    # 2) Bericht laden (URL aus config.ini, Platzhalter {from}/{to}/{date})
+    url = fill_report_url(cfg["TM_REPORT_URL"], ziel)
     rep = s.get(url, timeout=60)
-    if rep.status_code != 200 or len(rep.content) < 1000:
-        log(f"FEHLER: Bericht konnte nicht geladen werden (HTTP {rep.status_code}, {len(rep.content)} Bytes) — TM_REPORT_URL prüfen")
+    if rep.status_code != 200 or not looks_like_xlsx(rep.content):
+        log(f"FEHLER: Bericht {ziel} nicht ladbar (HTTP {rep.status_code}, {len(rep.content)} Bytes, xlsx={looks_like_xlsx(rep.content)})")
+        log("       -> TM_REPORT_URL prüfen: im Browser Cloud -> Bericht -> XLS -> Download-Link kopieren (enthält evtl. Sitzungs-IDs -> dann Ordner-Modus)")
         return 1
     watch = Path(cfg["WATCH_DIR"])
     watch.mkdir(parents=True, exist_ok=True)
-    p = watch / f"Zeitbericht_{gestern}.xlsx"
+    p = watch / f"Zeitbericht_{ziel.isoformat()}.xlsx"
     p.write_bytes(rep.content)
-    log(f"Bericht {gestern} geladen ({len(rep.content)} Bytes) -> {p.name}")
+    log(f"Bericht {ziel} geladen ({len(rep.content)} Bytes) -> {p.name}")
+    if dry_run:
+        log("dry-run: nicht hochgeladen")
+        return 0
     return run_folder(cfg)
 
 
@@ -152,10 +170,13 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--mode", choices=["folder", "cloud"], default="folder")
     ap.add_argument("--once", action="store_true", help="nur einmal laufen (sonst alle 15 Min. schleifen)")
+    ap.add_argument("--date", default=None, help="Cloud-Modus: Datum YYYY-MM-DD (Default: gestern)")
+    ap.add_argument("--dry-run", action="store_true", help="Cloud-Modus: nur Login+Download testen, nicht hochladen")
     args = ap.parse_args()
     cfg = load_config()
     if args.mode == "cloud":
-        return run_cloud(cfg)
+        ziel = date.fromisoformat(args.date) if args.date else None
+        return run_cloud(cfg, ziel_datum=ziel, dry_run=args.dry_run)
     if args.once:
         return run_folder(cfg)
     while True:
