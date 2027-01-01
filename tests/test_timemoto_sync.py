@@ -56,3 +56,13 @@ def test_login_token_extraktion():
     html = '<input name="__RequestVerificationToken" type="hidden" value="ABC123" />'
     assert ts._extract_token(html) == "ABC123"
     assert ts._extract_token("<html>kein token</html>") == ""
+
+
+def test_config_ini_mit_bom(tmp_path, monkeypatch):
+    """config.ini mit UTF-8-BOM (PowerShell Set-Content -Encoding UTF8) muss lesbar sein."""
+    import tools.timemoto_sync as ts
+    p = tmp_path / "config.ini"
+    p.write_bytes("\ufeff[timemoto]\nIMPORT_SECRET = abc\n".encode("utf-8"))
+    monkeypatch.setattr(ts, "CONFIG_FILE", p)
+    cfg = ts.load_config()
+    assert cfg["IMPORT_SECRET"] == "abc"
