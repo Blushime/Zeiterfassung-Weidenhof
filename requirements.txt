@@ -6,3 +6,6 @@ openpyxl>=3.1
 gunicorn>=22 ; sys_platform != "win32"
 fpdf2>=2.7
 Flask-Migrate>=4.0
+
+# für tools/timemoto_sync.py (Auto-Upload)
+requests>=2.31
