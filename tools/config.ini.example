@@ -20,4 +20,7 @@ TM_PASSWORD = dein-cloud-passwort
 #   3) den XLS-Request anklicken -> "Request-URL kopieren" (oder Rechtsklick -> als cURL kopieren)
 #   4) hier eintragen; die beiden Datumswerte in der URL durch {from} bzw. {to} ersetzen
 #      Platzhalter {from} {to} {date} = Datum YYYY-MM-DD (Default: automatisch GESTERN)
+# Optional bei 401/403: Bearer-Token aus F12 (exporttimereport -> Kopfzeilen -> authorization)
+# ACHTUNG: Token laeuft ab! Fuer taeglichen Dauerbetrieb besser Ordner-Modus (--mode folder).
+# TM_AUTH_HEADER = Bearer eyJhbGciOi...
 TM_REPORT_URL = https://cloud.timemoto.com/.../reports/export.xlsx?from={from}&to={to}
