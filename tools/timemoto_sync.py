@@ -184,7 +184,10 @@ def run_cloud(cfg, ziel_datum=None, dry_run=False):
     # 2) Bericht laden (URL aus config.ini, Platzhalter {from}/{to}/{date} = ziel_datum)
     url = fill_report_url(cfg["TM_REPORT_URL"], ziel)
     try:
-        rep = s.get(url, timeout=60)
+        # Export-Endpunkte sind meist POST (405 bei GET) — zuerst POST, dann GET als Fallback
+        rep = s.post(url, timeout=60)
+        if rep.status_code == 405:
+            rep = s.get(url, timeout=60)
     except requests.RequestException as e:
         log(f"FEHLER: Bericht nicht ladbar ({e}) — TM_REPORT_URL prüfen")
         return 1
