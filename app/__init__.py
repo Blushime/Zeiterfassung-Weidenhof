@@ -28,6 +28,7 @@ def create_app(config_class=Config):
     app.register_blueprint(main_bp)
     app.register_blueprint(admin_bp, url_prefix="/admin")
     app.register_blueprint(api_bp)
+    csrf.exempt(api_bp)  # API-Endpunkte nutzen X-Import-Secret statt CSRF
 
     from .cli import register_cli
     from .utils import user_plan_days
