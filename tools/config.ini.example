@@ -13,7 +13,11 @@ TM_EMAIL = deine-cloud-mail@example.de
 TM_PASSWORD = dein-cloud-passwort
 # Login-Seite (Default auth.timemoto.com/Account/Login, meist passend):
 # TM_LOGIN_URL = https://auth.timemoto.com/Account/Login
-# Report-Download-URL: einmal im Browser holen:
-#   Cloud -> Berichte -> Zeitraum waehlen -> "XLS" klicken -> im Browser die Download-URL kopieren
-#   Platzhalter {from} {to} {date} = Datum YYYY-MM-DD (Default: gestern)
+# Report-Download-URL: einmal im Browser holen — NICHT die Seiten-URL (…/#/de-de/reporting/time),
+# sondern den echten Download-Request:
+#   1) https://cloud-eu.timemoto.com/#/de-de/reporting/time oeffnen, F12 -> Netzwerk -> Filter "Fetch/XHR"
+#   2) in der Cloud auf "XLS"/Export klicken
+#   3) den XLS-Request anklicken -> "Request-URL kopieren" (oder Rechtsklick -> als cURL kopieren)
+#   4) hier eintragen; die beiden Datumswerte in der URL durch {from} bzw. {to} ersetzen
+#      Platzhalter {from} {to} {date} = Datum YYYY-MM-DD (Default: automatisch GESTERN)
 TM_REPORT_URL = https://cloud.timemoto.com/.../reports/export.xlsx?from={from}&to={to}
