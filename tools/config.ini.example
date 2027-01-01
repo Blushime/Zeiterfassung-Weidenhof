@@ -1,0 +1,12 @@
+[timemoto]
+# Adresse der Zeiterfassung-App (lokal: http://127.0.0.1:5000)
+APP_URL = http://127.0.0.1:5000
+# Secret aus: flask --app run.py import-secret
+IMPORT_SECRET = HIER-SECRET-EINTRAGEN
+# Ordner-Modus: hierhin exportierst du 1x taeglich die XLSX aus TimeMoto
+WATCH_DIR = C:\Zeitimport\neu
+DONE_DIR  = C:\Zeitimport\erledigt
+# Cloud-Modus (vollautomatischer Login + Vortags-Bericht):
+# TM_EMAIL = deine-cloud-mail@example.de
+# TM_PASSWORD = dein-cloud-passwort
+# TM_REPORT_URL = https://cloud.timemoto.com/... (einmalig im Browser kopieren: Bericht -> XLS -> Download-Link)
