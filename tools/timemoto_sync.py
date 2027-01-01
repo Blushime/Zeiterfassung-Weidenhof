@@ -78,6 +78,7 @@ def load_config():
         "TM_PASSWORD": os.environ.get("TM_PASSWORD", ""),
         "TM_REPORT_URL": os.environ.get("TM_REPORT_URL", ""),
         "TM_LOGIN_URL": os.environ.get("TM_LOGIN_URL", ""),
+        "TM_AUTH_HEADER": os.environ.get("TM_AUTH_HEADER", ""),  # z. B. "Bearer eyJ..." aus F12 (kann ablaufen!)
     }
     if CONFIG_FILE.exists():
         ini = configparser.ConfigParser()
@@ -161,8 +162,8 @@ def _login(s, cfg):
                 data["__RequestVerificationToken"] = token
             r = s.post(login_url, data=data, timeout=30, allow_redirects=True)
             url_now = r.url.lower()
-            failed = ("login" in url_now and "account" in url_now) or "invalid" in r.text[:3000].lower()
-            if not failed and ("password" not in r.text[:3000].lower() or "sign out" in r.text.lower() or "logout" in r.text.lower()):
+            failed = url_now.rstrip("/").endswith(("login", "/account/login")) or "invalid" in r.text[:3000].lower()
+            if not failed and "password" not in r.text[:3000].lower():
                 log(f"Login ok ({cfg['TM_EMAIL']}) via {login_url} -> {r.url}")
                 return True, r.url
             log(f"Login via {login_url} fehlgeschlagen (url={r.url}, invalid={'invalid' in r.text[:3000].lower()})")
@@ -183,17 +184,23 @@ def run_cloud(cfg, ziel_datum=None, dry_run=False):
         return 1
     # 2) Bericht laden (URL aus config.ini, Platzhalter {from}/{to}/{date} = ziel_datum)
     url = fill_report_url(cfg["TM_REPORT_URL"], ziel)
+    headers = {}
+    if cfg.get("TM_AUTH_HEADER"):
+        headers["Authorization"] = cfg["TM_AUTH_HEADER"]  # Bearer-Token aus F12 (kann ablaufen)
     try:
         # Export-Endpunkte sind meist POST (405 bei GET) — zuerst POST, dann GET als Fallback
-        rep = s.post(url, timeout=60)
+        rep = s.post(url, timeout=60, headers=headers)
         if rep.status_code == 405:
-            rep = s.get(url, timeout=60)
+            rep = s.get(url, timeout=60, headers=headers)
     except requests.RequestException as e:
         log(f"FEHLER: Bericht nicht ladbar ({e}) — TM_REPORT_URL prüfen")
         return 1
     if rep.status_code != 200 or not looks_like_xlsx(rep.content):
         log(f"FEHLER: Bericht {ziel} nicht ladbar (HTTP {rep.status_code}, {len(rep.content)} Bytes, xlsx={looks_like_xlsx(rep.content)}, url={rep.url})")
-        log("       -> TM_REPORT_URL prüfen: Browser -> F12 -> Netzwerk -> Bericht XLS laden -> Request-URL kopieren")
+        log("       -> TM_REPORT_URL prüfen: Browser -> F12 -> Netzwerk -> exporttimereport -> Request-URL kopieren")
+        if rep.status_code in (401, 403):
+            log("       -> 401/403: API braucht Bearer-Token. Token holen: F12 -> exporttimereport -> Kopfzeilen -> 'authorization: Bearer ...'")
+            log("          -> in config.ini als TM_AUTH_HEADER = Bearer ... eintragen (läuft ab! Für Dauerbetrieb: Ordner-Modus nutzen)")
         return 1
     watch = Path(cfg["WATCH_DIR"])
     watch.mkdir(parents=True, exist_ok=True)
