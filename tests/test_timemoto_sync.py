@@ -49,3 +49,10 @@ def test_cloud_url_platzhalter_und_xlsx_check():
     assert ts.looks_like_xlsx(b"PK\x03\x04" + b"x" * 2000)
     assert not ts.looks_like_xlsx(b"<html>login</html>")
     assert not ts.looks_like_xlsx(b"PK\x03\x04")
+
+
+def test_login_token_extraktion():
+    import tools.timemoto_sync as ts
+    html = '<input name="__RequestVerificationToken" type="hidden" value="ABC123" />'
+    assert ts._extract_token(html) == "ABC123"
+    assert ts._extract_token("<html>kein token</html>") == ""

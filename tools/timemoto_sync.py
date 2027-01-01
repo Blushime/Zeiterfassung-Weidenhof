@@ -129,6 +129,46 @@ def run_folder(cfg):
     return 0
 
 
+LOGIN_CANDIDATES = [
+    "https://auth.timemoto.com/Account/Login",
+    "https://www1.timemoto.com/en-us/login",
+    "https://cloud.timemoto.com/login",
+    "https://cloud-us.timemoto.com/login",
+]
+
+
+def _extract_token(html: str) -> str:
+    marker = 'name="__RequestVerificationToken"'
+    if marker in html:
+        return html.split(marker, 1)[1].split('value="', 1)[1].split('"', 1)[0]
+    return ""
+
+
+def _login(s, cfg):
+    """Bei TimeMoto Cloud anmelden. Liefert (ok, debug-info)."""
+    urls = [cfg.get("TM_LOGIN_URL")] if cfg.get("TM_LOGIN_URL") else LOGIN_CANDIDATES
+    for login_url in urls:
+        try:
+            page = s.get(login_url, timeout=30)
+        except requests.RequestException as e:
+            log(f"Login-Seite {login_url} nicht erreichbar: {e}")
+            continue
+        token = _extract_token(page.text)
+        for fields in ({"Email": cfg["TM_EMAIL"], "Password": cfg["TM_PASSWORD"]},
+                       {"Input.Email": cfg["TM_EMAIL"], "Input.Password": cfg["TM_PASSWORD"], "Input.RememberMe": "false"}):
+            data = dict(fields)
+            if token:
+                data["__RequestVerificationToken"] = token
+            r = s.post(login_url, data=data, timeout=30, allow_redirects=True)
+            url_now = r.url.lower()
+            failed = ("login" in url_now and "account" in url_now) or "invalid" in r.text[:3000].lower()
+            if not failed and ("password" not in r.text[:3000].lower() or "sign out" in r.text.lower() or "logout" in r.text.lower()):
+                log(f"Login ok ({cfg['TM_EMAIL']}) via {login_url} -> {r.url}")
+                return True, r.url
+            log(f"Login via {login_url} fehlgeschlagen (url={r.url}, invalid={'invalid' in r.text[:3000].lower()})")
+    return False, "alle Login-Endpunkte fehlgeschlagen"
+
+
 def run_cloud(cfg, ziel_datum=None, dry_run=False):
     """Vollautomatisch: bei TimeMoto Cloud anmelden, Bericht laden (default: Vortag), hochladen."""
     if not (cfg["TM_EMAIL"] and cfg["TM_PASSWORD"] and cfg["TM_REPORT_URL"]):
@@ -136,28 +176,21 @@ def run_cloud(cfg, ziel_datum=None, dry_run=False):
         return 1
     ziel = ziel_datum or (date.today() - timedelta(days=1))
     s = requests.Session()
-    s.headers.update({"User-Agent": "timemoto-sync/1.0"})
-    # 1) Login-Seite laden (CSRF-Token mitnehmen)
-    login_url = cfg.get("TM_LOGIN_URL") or "https://auth.timemoto.com/Account/Login"
-    page = s.get(login_url, timeout=30)
-    token = ""
-    marker = 'name="__RequestVerificationToken"'
-    if marker in page.text:
-        token = page.text.split(marker, 1)[1].split('value="', 1)[1].split('"', 1)[0]
-    r = s.post(login_url, data={
-        "Email": cfg["TM_EMAIL"], "Password": cfg["TM_PASSWORD"],
-        "__RequestVerificationToken": token,
-    }, timeout=30, allow_redirects=True)
-    if r.url.rstrip("/").endswith(("Login", "login")) or "Sign in" in r.text[:2000]:
-        log("FEHLER: TimeMoto-Login fehlgeschlagen — E-Mail/Passwort prüfen (ggf. 2FA aktiv? -> dann Ordner-Modus nutzen)")
+    s.headers.update({"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) timemoto-sync/1.0"})
+    ok, info = _login(s, cfg)
+    if not ok:
+        log(f"FEHLER: TimeMoto-Login fehlgeschlagen ({info}) — E-Mail/Passwort prüfen; bei 2FA bitte Ordner-Modus nutzen")
         return 1
-    log(f"Login ok ({cfg['TM_EMAIL']})")
-    # 2) Bericht laden (URL aus config.ini, Platzhalter {from}/{to}/{date})
+    # 2) Bericht laden (URL aus config.ini, Platzhalter {from}/{to}/{date} = ziel_datum)
     url = fill_report_url(cfg["TM_REPORT_URL"], ziel)
-    rep = s.get(url, timeout=60)
+    try:
+        rep = s.get(url, timeout=60)
+    except requests.RequestException as e:
+        log(f"FEHLER: Bericht nicht ladbar ({e}) — TM_REPORT_URL prüfen")
+        return 1
     if rep.status_code != 200 or not looks_like_xlsx(rep.content):
-        log(f"FEHLER: Bericht {ziel} nicht ladbar (HTTP {rep.status_code}, {len(rep.content)} Bytes, xlsx={looks_like_xlsx(rep.content)})")
-        log("       -> TM_REPORT_URL prüfen: im Browser Cloud -> Bericht -> XLS -> Download-Link kopieren (enthält evtl. Sitzungs-IDs -> dann Ordner-Modus)")
+        log(f"FEHLER: Bericht {ziel} nicht ladbar (HTTP {rep.status_code}, {len(rep.content)} Bytes, xlsx={looks_like_xlsx(rep.content)}, url={rep.url})")
+        log("       -> TM_REPORT_URL prüfen: Browser -> F12 -> Netzwerk -> Bericht XLS laden -> Request-URL kopieren")
         return 1
     watch = Path(cfg["WATCH_DIR"])
     watch.mkdir(parents=True, exist_ok=True)
