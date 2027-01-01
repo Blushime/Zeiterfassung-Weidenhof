@@ -39,3 +39,13 @@ def test_folder_mode_uploads_and_moves(tmp_path):
     assert not list(watch.glob("*.xlsx")) and len(list(done.glob("*.xlsx"))) == 1
     # zweiter Lauf: nichts mehr zu tun
     assert ts.run_folder(cfg) == 0 and len(received) == 1
+
+
+def test_cloud_url_platzhalter_und_xlsx_check():
+    from datetime import date
+    import tools.timemoto_sync as ts
+    assert ts.fill_report_url("https://x/report?from={from}&to={to}", date(2026, 1, 5)) == \
+        "https://x/report?from=2026-01-05&to=2026-01-05"
+    assert ts.looks_like_xlsx(b"PK\x03\x04" + b"x" * 2000)
+    assert not ts.looks_like_xlsx(b"<html>login</html>")
+    assert not ts.looks_like_xlsx(b"PK\x03\x04")

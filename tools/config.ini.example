@@ -6,7 +6,14 @@ IMPORT_SECRET = HIER-SECRET-EINTRAGEN
 # Ordner-Modus: hierhin exportierst du 1x taeglich die XLSX aus TimeMoto
 WATCH_DIR = C:\Zeitimport\neu
 DONE_DIR  = C:\Zeitimport\erledigt
-# Cloud-Modus (vollautomatischer Login + Vortags-Bericht):
-# TM_EMAIL = deine-cloud-mail@example.de
-# TM_PASSWORD = dein-cloud-passwort
-# TM_REPORT_URL = https://cloud.timemoto.com/... (einmalig im Browser kopieren: Bericht -> XLS -> Download-Link)
+
+# --- Cloud-Modus (vollautomatisch, taeglich) ---
+# Dein TimeMoto-Cloud-Login:
+TM_EMAIL = deine-cloud-mail@example.de
+TM_PASSWORD = dein-cloud-passwort
+# Login-Seite (Default auth.timemoto.com/Account/Login, meist passend):
+# TM_LOGIN_URL = https://auth.timemoto.com/Account/Login
+# Report-Download-URL: einmal im Browser holen:
+#   Cloud -> Berichte -> Zeitraum waehlen -> "XLS" klicken -> im Browser die Download-URL kopieren
+#   Platzhalter {from} {to} {date} = Datum YYYY-MM-DD (Default: gestern)
+TM_REPORT_URL = https://cloud.timemoto.com/.../reports/export.xlsx?from={from}&to={to}
