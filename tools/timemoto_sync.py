@@ -131,6 +131,7 @@ def run_folder(cfg):
 
 
 LOGIN_CANDIDATES = [
+    "https://auth-eu.timemoto.com/Account/Login",   # EU (cloud-eu) — zuerst versuchen
     "https://auth.timemoto.com/Account/Login",
     "https://www1.timemoto.com/en-us/login",
     "https://cloud.timemoto.com/login",
