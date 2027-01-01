@@ -156,7 +156,8 @@ def _login(s, cfg):
             continue
         token = _extract_token(page.text)
         for fields in ({"Email": cfg["TM_EMAIL"], "Password": cfg["TM_PASSWORD"]},
-                       {"Input.Email": cfg["TM_EMAIL"], "Input.Password": cfg["TM_PASSWORD"], "Input.RememberMe": "false"}):
+                       {"Input.Email": cfg["TM_EMAIL"], "Input.Password": cfg["TM_PASSWORD"], "Input.RememberMe": "false"},
+                       {"email": cfg["TM_EMAIL"], "password": cfg["TM_PASSWORD"]}):
             data = dict(fields)
             if token:
                 data["__RequestVerificationToken"] = token
@@ -166,7 +167,7 @@ def _login(s, cfg):
             if not failed and "password" not in r.text[:3000].lower():
                 log(f"Login ok ({cfg['TM_EMAIL']}) via {login_url} -> {r.url}")
                 return True, r.url
-            log(f"Login via {login_url} fehlgeschlagen (url={r.url}, invalid={'invalid' in r.text[:3000].lower()})")
+            log(f"Login via {login_url} fehlgeschlagen (HTTP {r.status_code}, url={r.url}, invalid={'invalid' in r.text[:3000].lower()})")
     return False, "alle Login-Endpunkte fehlgeschlagen"
 
 
@@ -178,6 +179,8 @@ def run_cloud(cfg, ziel_datum=None, dry_run=False):
     ziel = ziel_datum or (date.today() - timedelta(days=1))
     s = requests.Session()
     s.headers.update({"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) timemoto-sync/1.0"})
+    if any(x in cfg["TM_PASSWORD"].upper() for x in ("HIER", "PASSWORT", "PLACEHOLDER", "TODO")) or not cfg["TM_PASSWORD"]:
+        log("WARNUNG: TM_PASSWORD sieht nach Platzhalter aus — in tools\config.ini das echte TimeMoto-Passwort eintragen!")
     ok, info = _login(s, cfg)
     if not ok:
         log(f"FEHLER: TimeMoto-Login fehlgeschlagen ({info}) — E-Mail/Passwort prüfen; bei 2FA bitte Ordner-Modus nutzen")
