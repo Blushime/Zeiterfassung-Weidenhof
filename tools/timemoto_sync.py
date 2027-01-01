@@ -180,10 +180,11 @@ def run_cloud(cfg, ziel_datum=None, dry_run=False):
     s = requests.Session()
     s.headers.update({"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) timemoto-sync/1.0"})
     if any(x in cfg["TM_PASSWORD"].upper() for x in ("HIER", "PASSWORT", "PLACEHOLDER", "TODO")) or not cfg["TM_PASSWORD"]:
-        log("WARNUNG: TM_PASSWORD sieht nach Platzhalter aus — in tools\config.ini das echte TimeMoto-Passwort eintragen!")
+        log(r"WARNUNG: TM_PASSWORD sieht nach Platzhalter aus — in tools\config.ini das echte TimeMoto-Passwort eintragen!")
     ok, info = _login(s, cfg)
     if not ok:
-        log(f"FEHLER: TimeMoto-Login fehlgeschlagen ({info}) — E-Mail/Passwort prüfen; bei 2FA bitte Ordner-Modus nutzen")
+        log(f"FEHLER: TimeMoto-Login fehlgeschlagen ({info})")
+        log("       -> Cloud-Login (SPA/Token/2FA) ist per Skript unzuverlässig — für den täglichen Betrieb bitte ORDNER-MODUS nutzen: --mode folder")
         return 1
     # 2) Bericht laden (URL aus config.ini, Platzhalter {from}/{to}/{date} = ziel_datum)
     url = fill_report_url(cfg["TM_REPORT_URL"], ziel)
