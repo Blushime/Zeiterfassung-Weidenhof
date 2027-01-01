@@ -3,6 +3,25 @@
 Team-Zeiterfassung (Web-App) mit **Urlaubsverwaltung**, **Stempeluhr-Excel-Import**,
 **Abrechnungszeiträumen / Zeitkonten** und **DATEV-Export (Unternehmen online)**.
 
+## Automatisierter Import (Stempeluhr → App, z. B. TimeMoto)
+
+- Secret erzeugen: `flask --app run.py import-secret` → Wert als Header `X-Import-Secret` verwenden
+- **XLSX-Export automatisch pushen** (funktioniert schon in der TimeMoto-Testphase, XLS-Export gibt es in allen Plänen):
+  `POST /api/import/stempeluhr` (multipart `file=<Zeitbericht.xlsx>`) → gleicher Import wie manuell, inkl. Duplikat-Schutz
+- **Webhook** (erst ab TimeMoto Cloud **Plus**-Plan): `POST /api/webhooks/timemoto` mit JSON
+  `{"personalnummer": "…", "timestamp": "2026-10-05T08:00:00", "type": "in"|"out"}` → bucht Kommen/Gehen direkt (Pausenregel inklusive)
+- Beispiel-Skript (Büro-PC, stündlich per Windows Aufgabenplanung): XLS aus TimeMoto Cloud/PC-Plus laden und per `requests.post(..., files={"file": ...}, headers={"X-Import-Secret": SECRET})` hochladen — siehe `docs/RFID-Stempeluhr-DIY.md` bzw. Beispiel unten
+
+```python
+# tools/timemoto_sync.py (Skizze)
+import requests
+SECRET = "…"  # flask --app run.py import-secret
+r = requests.post("http://127.0.0.1:5000/api/import/stempeluhr",
+                  files={"file": open("Zeitbericht.xlsx", "rb")},
+                  headers={"X-Import-Secret": SECRET})
+print(r.status_code, r.json())
+```
+
 ## DIY-Stempeluhr (Raspberry Pi + RFID)
 - Aufbauanleitung mit Einkaufsliste & Preisen: [`docs/RFID-Stempeluhr-DIY.md`](docs/RFID-Stempeluhr-DIY.md)
 

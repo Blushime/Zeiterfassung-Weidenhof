@@ -112,6 +112,22 @@ def register_cli(app):
             k = urlaubskonto(usr, jahr)
             click.echo(f"  => genommen={k['genommen']} rest={k['rest']} anspruch={k['anspruch']} (berechnet tage={urlaub_tage_im_jahr(usr, jahr)})")
 
+    @app.cli.command("import-secret")
+    @with_appcontext
+    def import_secret():
+        """Secret für die Import-/Webhook-API setzen/anzeigen (Header X-Import-Secret)."""
+        import secrets as _s
+        from .models import Setting
+        row = Setting.query.filter_by(key="import_api_secret").first()
+        if not row:
+            row = Setting(key="import_api_secret", value=_s.token_hex(24))
+            db.session.add(row)
+            db.session.commit()
+            click.echo("Neu gesetzt:")
+        else:
+            click.echo("Aktuelles Secret:")
+        click.echo(row.value)
+
     @app.cli.command("seed-demo")
     @with_appcontext
     def seed_demo():
