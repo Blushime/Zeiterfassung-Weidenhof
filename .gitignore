@@ -19,3 +19,7 @@ backups/
 
 # OS
 .DS_Store
+
+# lokale Zugangsdaten/Logs des Sync-Tools (nie committen!)
+tools/config.ini
+tools/timemoto_sync.log
